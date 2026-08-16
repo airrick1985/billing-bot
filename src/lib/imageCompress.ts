@@ -1,16 +1,31 @@
 /**
  * 送 OCR 前的圖片壓縮:長邊縮到 1600px、轉 JPEG。
  * 手機原圖 3~8MB → 約 300~600KB,省 API 費用也避免 Proxy 請求超過大小上限。
- * 無法解碼的格式(部分瀏覽器的 HEIC)或 PDF 直接回傳原檔。
+ *
+ * iPhone 的 HEIC 瀏覽器解不開(createImageBitmap 會失敗),先用 heic2any
+ * 解成 JPEG 再壓;沒有這一步的話 HEIC 會原檔送出 —— 一批照片很容易超過
+ * Vercel 4.5MB 的請求上限,而且 OpenAI 也不吃 HEIC。
+ * 仍然解不開的格式或 PDF 直接回傳原檔。
  */
+import { heicToJpeg, isHeicFile } from './heic'
 
 const MAX_DIMENSION = 1600
 const JPEG_QUALITY = 0.82
 /** 已經夠小的 JPEG 不重壓,避免畫質無謂折損 */
 const SKIP_BELOW_BYTES = 1_000_000
 
-export async function compressImage(file: File): Promise<File> {
-  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return file
+export async function compressImage(input: File): Promise<File> {
+  if (input.type === 'application/pdf' || /\.pdf$/i.test(input.name)) return input
+
+  let file = input
+  if (isHeicFile(input)) {
+    try {
+      file = await heicToJpeg(input)
+    } catch {
+      // 解不開就照原樣送,至少不會中斷辨識
+      return input
+    }
+  }
 
   let bitmap: ImageBitmap
   try {

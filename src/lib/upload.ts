@@ -42,6 +42,11 @@ export type ParsedUpload = {
 
 const ACCEPTED_EXT = /\.(jpe?g|png|webp|heic|heif|pdf)$/i
 
+/** 是否為 PDF:優先看 MIME,沒有(某些瀏覽器拖曳時為空)才看副檔名 */
+export function isPdfFile(f: VendorFile): boolean {
+  return f.file.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+}
+
 export function classifyFile(filename: string): FileKind {
   const base = filename.replace(/\.[^.]+$/, '')
   if (/介紹費/.test(base)) return 'referral'

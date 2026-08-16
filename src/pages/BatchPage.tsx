@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
+import PeriodReportDialog from '../components/PeriodReportDialog'
+import { PhotoLightbox, PhotoThumb } from '../components/PhotoLightbox'
 import { readVendorDirectory, type VendorInfo } from '../lib/google/billingSheet'
 import { spreadsheetUrl } from '../lib/google/sheets'
 import {
@@ -61,6 +63,7 @@ export default function BatchPage({ parsed, setParsed }: Props) {
 
   const [search, setSearch] = useState('')
   const [newVendorName, setNewVendorName] = useState('')
+  const [showReport, setShowReport] = useState(false)
 
   useEffect(() => {
     if (!sheetId) return
@@ -206,7 +209,36 @@ export default function BatchPage({ parsed, setParsed }: Props) {
             寫入時會存到「{batch.rootName}」分頁與總表
           </span>
         </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3 border-t-2 border-dashed border-neutral-300 pt-3">
+          <button
+            type="button"
+            onClick={() => setShowReport(true)}
+            disabled={!activeProject?.sheetId}
+            className="nb-btn nb-btn-primary px-4 py-2 text-sm"
+            title={
+              activeProject?.sheetId
+                ? `預覽「${batch.rootName}」已寫入的資料,確認後下載 Excel`
+                : '此建案尚未設定 Google Sheet'
+            }
+          >
+            下載本期請款總表
+          </button>
+          <span className="text-xs text-neutral-500">
+            會先顯示試算表「{batch.rootName}」目前的資料供你核對,確認後才下載
+          </span>
+        </div>
       </header>
+
+      {showReport && activeProject?.sheetId && (
+        <PeriodReportDialog
+          sheetId={activeProject.sheetId}
+          projectName={activeProject.name}
+          period={batch.period}
+          monthName={batch.rootName}
+          onClose={() => setShowReport(false)}
+        />
+      )}
 
       {!activeProject?.sheetId && (
         <div className="nb-card-sm bg-[var(--nb-amber-soft)] p-3 text-sm font-medium">
@@ -373,6 +405,7 @@ function EntryCard({
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
 
   const displayName =
     vendor.index > 1 ? `${vendor.displayName}(第 ${vendor.index} 筆)` : vendor.displayName
@@ -440,8 +473,9 @@ function EntryCard({
 
       {vendor.files.length > 0 && (
         <ul className="mt-2 divide-y divide-neutral-200 border-t-2 border-black text-xs">
-          {vendor.files.map((f) => (
+          {vendor.files.map((f, i) => (
             <li key={f.relativePath} className="flex items-center gap-2 py-1.5">
+              <PhotoThumb file={f} onClick={() => setLightboxIndex(i)} />
               <select
                 value={f.kind}
                 onChange={(e) => onSetKind(f.relativePath, e.target.value as FileKind)}
@@ -471,6 +505,15 @@ function EntryCard({
         <p className="mt-2 text-[11px] text-neutral-500">
           拖曳照片到這裡,或按「+ 照片」選擇(jpg / png / webp / heic / pdf)
         </p>
+      )}
+
+      {lightboxIndex !== null && vendor.files[lightboxIndex] && (
+        <PhotoLightbox
+          files={vendor.files}
+          index={lightboxIndex}
+          onIndexChange={setLightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
       )}
     </div>
   )

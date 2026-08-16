@@ -12,7 +12,7 @@ import {
   setValues,
   type CellValue,
 } from './sheets'
-import { SHEET_HEADERS, SUMMARY_TAB } from './projectSheet'
+import { parseCheck, SHEET_HEADERS, SUMMARY_TAB } from './projectSheet'
 
 export type VendorInfo = {
   name: string
@@ -44,6 +44,69 @@ export async function readVendorDirectory(sheetId: string): Promise<VendorInfo[]
     map.set(name, cur)
   }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-TW'))
+}
+
+/** 本期請款總表預覽用的單列資料 */
+export type BillingRow = {
+  invoiceDate: string
+  invoiceNo: string
+  amount: number
+  vendorName: string
+  billingContent: string
+  notes: string
+  category: string
+  attachment: boolean
+  contract: boolean
+  returnMail: boolean
+}
+
+function toRow(r: CellValue[]): BillingRow {
+  const raw = str(r[4]).replace(/[,$\s]/g, '')
+  const amount = Number(raw)
+  return {
+    invoiceDate: str(r[2]),
+    invoiceNo: str(r[3]),
+    amount: Number.isFinite(amount) ? amount : 0,
+    vendorName: str(r[5]),
+    billingContent: str(r[9]),
+    notes: str(r[10]),
+    // 舊資料只有 11 欄,以下四欄讀不到就是空/未勾
+    category: str(r[11]),
+    attachment: parseCheck(str(r[12])),
+    contract: parseCheck(str(r[13])),
+    returnMail: parseCheck(str(r[14])),
+  }
+}
+
+/**
+ * 讀取某月份已寫入的請款資料(「下載本期請款總表」的預覽來源)。
+ * 優先讀月份分頁;分頁不存在時(例如早期資料只寫進總表)退回總表依「請款月份」篩選。
+ */
+export async function readMonthBillingRows(
+  sheetId: string,
+  monthName: string,
+): Promise<BillingRow[]> {
+  const meta = await getSpreadsheetMeta(sheetId)
+  if (meta.sheets.some((s) => s.title === monthName)) {
+    const rows = await getValues(sheetId, `${monthName}!A2:O`)
+    return rows.filter((r) => str(r[5])).map(toRow)
+  }
+  const rows = await getValues(sheetId, `${SUMMARY_TAB}!A2:O`)
+  return rows.filter((r) => str(r[0]) === monthName && str(r[5])).map(toRow)
+}
+
+/**
+ * 總表上已用過的「請款項目」分類,依出現次數由多到少。
+ * 給 OCR 當候選清單,讓它沿用既有分類而不是每次自創新詞。
+ */
+export async function readCategoryDirectory(sheetId: string): Promise<string[]> {
+  const rows = await getValues(sheetId, `${SUMMARY_TAB}!L2:L`)
+  const counts = new Map<string, number>()
+  for (const r of rows) {
+    const c = str(r[0])
+    if (c) counts.set(c, (counts.get(c) ?? 0) + 1)
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
 }
 
 /** 總表既有的發票號碼集合(跨月查重用) */
@@ -108,6 +171,14 @@ export async function ensureMonthTab(sheetId: string, monthName: string): Promis
   return true
 }
 
+/**
+ * 補寫表頭。舊試算表建立時只有 11 欄,「請款項目/附件/合約書/回郵」是後來加的,
+ * 不補的話那幾欄會沒有標題。重複寫同樣內容是冪等的。
+ */
+async function ensureHeaders(sheetId: string, tab: string): Promise<void> {
+  await setValues(sheetId, `${tab}!A1`, [[...SHEET_HEADERS]])
+}
+
 /** 寫入:總表 append + 月份分頁(不存在自動建立)append */
 export async function appendBillingRows(
   sheetId: string,
@@ -116,11 +187,13 @@ export async function appendBillingRows(
 ): Promise<AppendResult> {
   if (rows.length === 0) return { added: 0, monthSheetCreated: false }
 
+  await ensureHeaders(sheetId, SUMMARY_TAB)
   await appendValues(sheetId, `${SUMMARY_TAB}!A1`, rows)
 
   let monthSheetCreated = false
   if (monthName && monthName !== SUMMARY_TAB) {
     monthSheetCreated = await ensureMonthTab(sheetId, monthName)
+    if (!monthSheetCreated) await ensureHeaders(sheetId, monthName)
     await appendValues(sheetId, `${monthName}!A1`, rows)
   }
 

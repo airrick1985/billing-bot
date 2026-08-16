@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx'
+import { CHECK_MARK } from './google/projectSheet'
 import type { OcrResult } from './runOcr'
 import type { BillingPeriod, ParsedUpload } from './upload'
 import { validateInvoice } from './validation'
@@ -15,13 +16,30 @@ const HEADERS = [
   '連絡電話',
   '請款內容',
   '備註',
+  '請款項目',
+  '附件',
+  '合約書',
+  '回郵',
 ] as const
 
 const SUMMARY_SHEET = '總表'
 const INVOICE_NO_COL = 3
-const COL_WIDTHS = [12, 14, 12, 14, 14, 22, 12, 12, 14, 32, 40]
+const COL_WIDTHS = [12, 14, 12, 14, 14, 22, 12, 12, 14, 32, 40, 12, 6, 8, 6]
 
 export type Row = (string | number)[]
+
+/** 送簽用的三個勾選欄,以 vendor.folderName 為鍵 */
+export type RowChecks = {
+  attachment: boolean
+  contract: boolean
+  returnMail: boolean
+}
+
+export const emptyChecks: RowChecks = {
+  attachment: false,
+  contract: false,
+  returnMail: false,
+}
 
 export function periodLabel(p: BillingPeriod): string {
   if (p.year && p.month) return `${p.year}年${p.month}月`
@@ -33,13 +51,17 @@ function buildRow(
   projectName: string,
   result: OcrResult,
   invoiceNoCounts: Map<string, number>,
+  checks: RowChecks,
 ): Row {
   if (result.status === 'error') {
     const name =
       result.vendor.index > 1
         ? `${result.vendor.displayName}(第 ${result.vendor.index} 筆)`
         : result.vendor.displayName
-    return [periodStr, projectName, '', '', '', name, '', '', '', '', `OCR 失敗:${result.error}`]
+    return [
+      periodStr, projectName, '', '', '', name, '', '', '',
+      '', `OCR 失敗:${result.error}`, '', '', '', '',
+    ]
   }
 
   const { vendor, invoice } = result
@@ -93,6 +115,10 @@ function buildRow(
     invoice.vendor_phone,
     invoice.billing_content,
     Array.from(new Set(parts)).join('；'),
+    invoice.billing_category,
+    checks.attachment ? CHECK_MARK : '',
+    checks.contract ? CHECK_MARK : '',
+    checks.returnMail ? CHECK_MARK : '',
   ]
 }
 
@@ -112,6 +138,7 @@ export function buildNewRows(
   parsed: ParsedUpload,
   results: OcrResult[],
   projectName: string,
+  checksByFolder: Record<string, RowChecks> = {},
 ): Row[] {
   const invoiceNoCounts = new Map<string, number>()
   for (const r of results) {
@@ -121,7 +148,15 @@ export function buildNewRows(
     invoiceNoCounts.set(no, (invoiceNoCounts.get(no) ?? 0) + 1)
   }
   const periodStr = periodLabel(parsed.period)
-  return results.map((r) => buildRow(periodStr, projectName, r, invoiceNoCounts))
+  return results.map((r) =>
+    buildRow(
+      periodStr,
+      projectName,
+      r,
+      invoiceNoCounts,
+      checksByFolder[r.vendor.folderName] ?? emptyChecks,
+    ),
+  )
 }
 
 const AMOUNT_COL = 4
@@ -154,8 +189,9 @@ export function exportToExcel(
   parsed: ParsedUpload,
   results: OcrResult[],
   projectName: string,
+  checksByFolder: Record<string, RowChecks> = {},
 ): void {
-  const rows = buildNewRows(parsed, results, projectName)
+  const rows = buildNewRows(parsed, results, projectName, checksByFolder)
 
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, makeSheet(rows), SUMMARY_SHEET)
@@ -202,11 +238,12 @@ export async function analyzeMerge(
   parsed: ParsedUpload,
   results: OcrResult[],
   projectName: string,
+  checksByFolder: Record<string, RowChecks> = {},
 ): Promise<{ plan: MergePlan; workbook: XLSX.WorkBook }> {
   const buf = await file.arrayBuffer()
   const wb = XLSX.read(buf, { type: 'array' })
 
-  const newRows = buildNewRows(parsed, results, projectName)
+  const newRows = buildNewRows(parsed, results, projectName, checksByFolder)
   const monthSheetName = sanitizeSheetName(periodLabel(parsed.period))
 
   const summaryWs = wb.Sheets[SUMMARY_SHEET]

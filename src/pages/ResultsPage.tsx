@@ -10,15 +10,18 @@ import { isDuplicateWarning, validateInvoice, type FieldWarning } from '../lib/v
 import {
   analyzeMerge,
   buildNewRows,
+  emptyChecks,
   executeMerge,
   exportToExcel,
   periodLabel,
   type MergeChoices,
   type MergePlan,
+  type RowChecks,
 } from '../lib/exportExcel'
 import {
   appendAuditLog,
   appendBillingRows,
+  readCategoryDirectory,
   readExistingInvoiceNos,
 } from '../lib/google/billingSheet'
 import { createFolder, folderUrl } from '../lib/google/drive'
@@ -26,6 +29,7 @@ import { spreadsheetUrl } from '../lib/google/sheets'
 import { isProxyEnabled } from '../lib/ocrProxy'
 import { archiveVendorPhotos } from '../lib/photoArchive'
 import type * as XLSX from 'xlsx'
+import { CATEGORY_OPTIONS } from '../lib/exportPeriodReport'
 import MergeDialog from '../components/MergeDialog'
 
 const CONCURRENCY = 3
@@ -53,6 +57,10 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
   const [mergeError, setMergeError] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
   const [writeDone, setWriteDone] = useState(false)
+  // 送簽用的三個勾選欄:不在 OCR 範圍,由使用者勾,會一併寫進 Google Sheet
+  const [checks, setChecks] = useState<Record<string, RowChecks>>({})
+  // 總表上已用過的請款項目分類,交給 OCR 優先沿用
+  const [knownCategories, setKnownCategories] = useState<string[]>([])
 
   // 結果變動(重跑或編輯)後解除「已寫入」狀態
   const [prevResults, setPrevResults] = useState(results)
@@ -86,6 +94,36 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
   const successCount = results.filter((r) => r.status === 'success').length
   const errorCount = results.filter((r) => r.status === 'error').length
 
+  const checksFor = (folderName: string): RowChecks => checks[folderName] ?? emptyChecks
+
+  const patchChecks = (folderName: string, patch: Partial<RowChecks>) => {
+    setChecks((prev) => ({
+      ...prev,
+      [folderName]: { ...(prev[folderName] ?? emptyChecks), ...patch },
+    }))
+  }
+
+  const successFolders = results
+    .filter((r) => r.status === 'success')
+    .map((r) => r.vendor.folderName)
+
+  const allChecked =
+    successFolders.length > 0 &&
+    successFolders.every((f) => {
+      const c = checksFor(f)
+      return c.attachment && c.contract && c.returnMail
+    })
+
+  const setAllChecks = (value: boolean) => {
+    setChecks((prev) => {
+      const next = { ...prev }
+      for (const f of successFolders) {
+        next[f] = { attachment: value, contract: value, returnMail: value }
+      }
+      return next
+    })
+  }
+
   const duplicateCount = useMemo(() => {
     let n = 0
     for (const count of invoiceNoCounts.values()) {
@@ -116,7 +154,7 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
         (r): r is Extract<OcrResult, { status: 'success' }> => r.status === 'success',
       )
       const failedCount = results.length - okResults.length
-      const rows = buildNewRows(parsed, okResults, projectName)
+      const rows = buildNewRows(parsed, okResults, projectName, checks)
       // rows[i] 對應 okResults[i],配對以便照片歸檔只處理實際寫入的筆
       let pairs = okResults.map((result, i) => ({ result, row: rows[i] }))
 
@@ -211,12 +249,19 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
     setResults([])
     setProgress({ done: 0, total: parsed.vendors.length })
 
+    // 先撈總表已用過的分類,讓 OCR 沿用既有分類而不是每次自創新詞
+    let cats = knownCategories
+    if (activeProject?.sheetId) {
+      cats = await readCategoryDirectory(activeProject.sheetId).catch(() => knownCategories)
+      setKnownCategories(cats)
+    }
+
     const acc: OcrResult[] = []
     for (let i = 0; i < parsed.vendors.length; i += CONCURRENCY) {
       if (abort.signal.aborted) break
       const batch = parsed.vendors.slice(i, i + CONCURRENCY)
       const batchResults = await Promise.all(
-        batch.map((v) => runOcrForVendor(v, settings, ocrConfig, abort.signal)),
+        batch.map((v) => runOcrForVendor(v, settings, ocrConfig, abort.signal, cats)),
       )
       acc.push(...batchResults)
       setResults([...acc])
@@ -232,7 +277,7 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
   }
 
   const retryOne = async (vendor: VendorGroup) => {
-    const result = await runOcrForVendor(vendor, settings, ocrConfig)
+    const result = await runOcrForVendor(vendor, settings, ocrConfig, undefined, knownCategories)
     const next = results.map((r) => (r.vendor.folderName === vendor.folderName ? result : r))
     setResults(next)
   }
@@ -257,7 +302,7 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
     setMergeError(null)
     setMergeMessage(null)
     try {
-      const { plan, workbook } = await analyzeMerge(file, parsed, results, projectName)
+      const { plan, workbook } = await analyzeMerge(file, parsed, results, projectName, checks)
       if (!plan.monthSheetExists && plan.duplicates.length === 0) {
         const r = executeMerge(workbook, plan, { duplicateAction: 'skip', monthAction: 'merge' }, projectName)
         setMergeMessage(
@@ -307,22 +352,7 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
               <>
                 <button
                   type="button"
-                  onClick={() => void writeToSheet()}
-                  disabled={successCount === 0 || writing || !activeProject?.sheetId}
-                  className="nb-btn nb-btn-green px-4 py-2 text-sm"
-                  title={
-                    !activeProject?.sheetId
-                      ? '此建案尚未設定 Google Sheet'
-                      : successCount === 0
-                        ? '尚無成功辨識的資料'
-                        : `寫入「${activeProject.name}」的總表與月份分頁`
-                  }
-                >
-                  {writing ? '寫入中…' : writeDone ? '✓ 已寫入(再寫一次)' : '寫入 Google Sheet'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportToExcel(parsed, results, projectName)}
+                  onClick={() => exportToExcel(parsed, results, projectName, checks)}
                   disabled={successCount === 0}
                   className="nb-btn px-4 py-2 text-sm"
                   title={successCount === 0 ? '尚無成功辨識的資料' : '備援:下載 .xlsx'}
@@ -469,6 +499,24 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
             )}
           </div>
         )}
+
+        {successCount > 0 && !running && (
+          <div className="nb-frame mt-3 flex flex-wrap items-center justify-between gap-3 bg-[var(--nb-blue-soft)] p-3">
+            <p className="text-xs font-medium">
+              <b>請款項目</b> 由 AI 依總表既有分類自動判斷
+              {knownCategories.length > 0 && `(目前有 ${knownCategories.length} 種)`}
+              ,可直接修改;<b>附件 / 合約書 / 回郵</b> 請自行勾選。
+              這四欄會一併寫入 Google Sheet。
+            </p>
+            <button
+              type="button"
+              onClick={() => setAllChecks(!allChecked)}
+              className="nb-btn shrink-0 px-3 py-1.5 text-xs"
+            >
+              {allChecked ? '全部取消勾選' : '三欄全部勾選'}
+            </button>
+          </div>
+        )}
       </header>
 
       {mergeState && (
@@ -477,6 +525,42 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
           onConfirm={confirmMerge}
           onCancel={() => setMergeState(null)}
         />
+      )}
+
+      {/* 請款項目的候選:總表既有分類 + 常用預設 */}
+      <datalist id="billing-category-options">
+        {Array.from(new Set([...knownCategories, ...CATEGORY_OPTIONS])).map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+
+      {/*
+        寫入是這一步的主要動作,固定在右下角,捲到哪一張卡片都按得到。
+        下方留白避免蓋住最後一張卡片與「回上一步」。
+      */}
+      {!running && results.length > 0 && (
+        <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-1">
+          {successCount > 0 && activeProject?.sheetId && (
+            <span className="nb-badge bg-white px-2 py-0.5 text-[11px] shadow-[2px_2px_0_0_#111]">
+              {successCount} 筆待寫入
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => void writeToSheet()}
+            disabled={successCount === 0 || writing || !activeProject?.sheetId}
+            className="nb-btn nb-btn-green px-5 py-3 text-base shadow-[5px_5px_0_0_#111]"
+            title={
+              !activeProject?.sheetId
+                ? '此建案尚未設定 Google Sheet'
+                : successCount === 0
+                  ? '尚無成功辨識的資料'
+                  : `寫入「${activeProject.name}」的總表與月份分頁`
+            }
+          >
+            {writing ? '寫入中…' : writeDone ? '✓ 已寫入(再寫一次)' : '寫入 Google Sheet'}
+          </button>
+        </div>
       )}
 
       <div className="space-y-3">
@@ -494,10 +578,14 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
               isDuplicate={isDup}
               onRetry={() => retryOne(v)}
               onUpdate={(field, value) => updateInvoiceField(v.folderName, field, value)}
+              checks={checksFor(v.folderName)}
+              onChecks={(patch) => patchChecks(v.folderName, patch)}
             />
           )
         })}
       </div>
+
+      {!running && results.length > 0 && <div className="h-16" aria-hidden />}
     </section>
   )
 }
@@ -508,12 +596,16 @@ function VendorResultCard({
   isDuplicate,
   onRetry,
   onUpdate,
+  checks,
+  onChecks,
 }: {
   vendor: VendorGroup
   result: OcrResult | undefined
   isDuplicate: boolean
   onRetry: () => void
   onUpdate: <K extends keyof Invoice>(field: K, value: Invoice[K]) => void
+  checks: RowChecks
+  onChecks: (patch: Partial<RowChecks>) => void
 }) {
   const displayName =
     vendor.index > 1 ? `${vendor.displayName}(第 ${vendor.index} 筆)` : vendor.displayName
@@ -562,6 +654,8 @@ function VendorResultCard({
       isDuplicate={isDuplicate}
       onRetry={onRetry}
       onUpdate={onUpdate}
+      checks={checks}
+      onChecks={onChecks}
     />
   )
 }
@@ -585,6 +679,8 @@ function SuccessCard({
   isDuplicate,
   onRetry,
   onUpdate,
+  checks,
+  onChecks,
 }: {
   vendor: VendorGroup
   displayName: string
@@ -592,6 +688,8 @@ function SuccessCard({
   isDuplicate: boolean
   onRetry: () => void
   onUpdate: <K extends keyof Invoice>(field: K, value: Invoice[K]) => void
+  checks: RowChecks
+  onChecks: (patch: Partial<RowChecks>) => void
 }) {
   const warnings = validateInvoice(invoice, vendor, isDuplicate)
   const { byField, missingInvoice, missingQuote } = splitWarnings(warnings)
@@ -778,12 +876,67 @@ function SuccessCard({
         />
       </div>
 
+      {/* 送簽用欄位:請款項目由 AI 判斷後可改,三個勾選欄自行勾;都會寫進 Google Sheet */}
+      <div className="nb-frame mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 bg-white px-2.5 py-2">
+        <label className="flex items-center gap-1.5 text-xs font-bold">
+          請款項目
+          <input
+            type="text"
+            list="billing-category-options"
+            value={invoice.billing_category}
+            onChange={(e) => onUpdate('billing_category', e.target.value)}
+            placeholder="例:廣告款"
+            className={`nb-input w-28 px-2 py-1 text-xs font-normal ${
+              byField.get('billing_category') ? 'border-[var(--nb-red)] bg-[var(--nb-red-soft)]' : ''
+            }`}
+          />
+        </label>
+        <span className="text-neutral-300">|</span>
+        <CheckField
+          label="附件"
+          checked={checks.attachment}
+          onChange={(v) => onChecks({ attachment: v })}
+        />
+        <CheckField
+          label="合約書"
+          checked={checks.contract}
+          onChange={(v) => onChecks({ contract: v })}
+        />
+        <CheckField
+          label="回郵"
+          checked={checks.returnMail}
+          onChange={(v) => onChecks({ returnMail: v })}
+        />
+      </div>
+
       {(missingInvoice || missingQuote) && (
         <div className="nb-frame mt-3 bg-[var(--nb-amber)] px-2.5 py-1.5 text-xs font-medium">
           ⚠️ {[missingInvoice, missingQuote].filter(Boolean).join(';')}
         </div>
       )}
     </div>
+  )
+}
+
+function CheckField({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  onChange: (v: boolean) => void
+}) {
+  return (
+    <label className="flex cursor-pointer select-none items-center gap-1.5 text-xs font-bold">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 cursor-pointer accent-[var(--nb-ink)]"
+      />
+      {label}
+    </label>
   )
 }
 
