@@ -1,0 +1,4 @@
+{
+  "//": "根目錄 package.json 是 \"type\": \"module\"(Vite 前端需要),但 Vercel 會據此把 Serverless Function 打包成 ESM,而 ai v6 依賴的 @vercel/oidc 是 CJS,打包後 dynamic require 會在冷啟動崩潰(FUNCTION_INVOCATION_FAILED / 500)。這個檔案只作用於 api/ 目錄,讓函式改以 CommonJS 產出。",
+  "type": "commonjs"
+}

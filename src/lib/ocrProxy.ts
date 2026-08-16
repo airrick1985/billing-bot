@@ -44,11 +44,15 @@ export async function runOcrViaProxy(
     signal,
   })
 
+  // 平台層錯誤(函式崩潰、逾時、Payload 過大)回的是純文字/HTML 而非 JSON,
+  // 先讀成文字才能把 Vercel 的錯誤碼帶出來,否則只會看到一個沒線索的狀態碼。
+  const raw = await res.text()
   let data: unknown
   try {
-    data = await res.json()
+    data = JSON.parse(raw)
   } catch {
-    throw new Error(`OCR Proxy 回應異常(${res.status})`)
+    const code = /\b[A-Z][A-Z_]{7,}\b/.exec(raw)?.[0] ?? raw.trim().slice(0, 60)
+    throw new Error(`OCR Proxy 回應異常(${res.status}${code ? ` ${code}` : ''})`)
   }
 
   if (!res.ok) {
