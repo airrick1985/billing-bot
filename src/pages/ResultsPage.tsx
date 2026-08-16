@@ -21,7 +21,7 @@ import {
   appendBillingRows,
   readExistingInvoiceNos,
 } from '../lib/google/billingSheet'
-import { createFolder } from '../lib/google/drive'
+import { createFolder, folderUrl } from '../lib/google/drive'
 import { spreadsheetUrl } from '../lib/google/sheets'
 import { isProxyEnabled } from '../lib/ocrProxy'
 import { archiveVendorPhotos } from '../lib/photoArchive'
@@ -405,18 +405,29 @@ export default function ResultsPage({ parsed, results, setResults }: Props) {
           <div className="nb-frame mt-3 flex items-start justify-between gap-3 bg-[var(--nb-green-soft)] p-3 text-sm font-medium">
             <span>
               ✓ {mergeMessage}
-              {mergeMessage.includes('Google Sheet') && activeProject?.sheetId && (
-                <>
-                  {' '}
-                  <a
-                    href={spreadsheetUrl(activeProject.sheetId)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="nb-link"
-                  >
-                    開啟試算表 ↗
-                  </a>
-                </>
+              {mergeMessage.includes('Google Sheet') && (
+                <span className="mt-2 flex flex-wrap gap-2">
+                  {activeProject?.sheetId && (
+                    <a
+                      href={spreadsheetUrl(activeProject.sheetId)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="nb-btn nb-btn-green px-3 py-1.5 text-xs no-underline"
+                    >
+                      開啟總表 ↗
+                    </a>
+                  )}
+                  {activeProject?.driveFolderId && (
+                    <a
+                      href={folderUrl(activeProject.driveFolderId)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="nb-btn nb-btn-blue px-3 py-1.5 text-xs no-underline"
+                    >
+                      開啟照片資料夾 ↗
+                    </a>
+                  )}
+                </span>
               )}
             </span>
             <button

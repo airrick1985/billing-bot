@@ -4,6 +4,7 @@ import Onboarding, { resetOnboarding } from './components/Onboarding'
 import ApiKeyBar from './components/ApiKeyBar'
 import LoginGate from './components/LoginGate'
 import ProjectSwitcher from './components/ProjectSwitcher'
+import ProjectLinks from './components/ProjectLinks'
 import BatchPage from './pages/BatchPage'
 import ResultsPage from './pages/ResultsPage'
 import AdminPage from './pages/AdminPage'
@@ -63,6 +64,7 @@ function AppShell() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ProjectSwitcher />
+            <ProjectLinks />
             {role === 'admin' && (
               <button
                 type="button"
