@@ -4,19 +4,19 @@
  * - 驗證:請求需帶 Google OAuth access token,且 token 的 aud 必須是本系統的 Client ID
  *   (代表使用者通過了我們的 OAuth 同意畫面/測試使用者名單)。
  *
- * 為什麼直接打 REST 而不用 ai SDK:
- *   ai v6 在頂層會拉進 @ai-sdk/gateway → @vercel/oidc(CJS),Vercel 依根目錄
- *   package.json 的 "type": "module" 把函式打包成 ESM 後,該套件的 dynamic
- *   require 會在冷啟動炸掉(FUNCTION_INVOCATION_FAILED,整支函式回 500)。
- *   這裡只用 fetch,函式沒有任何重量級相依,不會再有打包格式問題。
- *   前端(本機開發、個人 Key 直連)仍走 ai SDK,不受影響。
+ * ⚠ 這個檔案刻意「零 import」:
+ *   1. 不用 ai SDK — 它頂層會拉進 @ai-sdk/gateway → @vercel/oidc(CJS),
+ *      被打包成 ESM 後 dynamic require 會在冷啟動崩潰。
+ *   2. 不從 ../src 匯入 — 跨出 api/ 目錄的相對匯入在 Vercel 上會讓函式
+ *      冷啟動失敗(FUNCTION_INVOCATION_FAILED,任何請求都回 500)。
+ *   所以下方的 INVOICE_FIELDS 是 src/lib/ocrSchema.ts 的伺服器端副本。
+ *   ★ 改欄位時兩邊都要改 ★ 前端(個人 Key 直連)仍以 ocrSchema.ts 的 zod
+ *   定義為準,且會在 ocrProxy.ts 用它重新驗證本函式的回傳,欄位不同步會被擋下。
  *
  * Vercel 環境變數:
  *   GOOGLE_CLIENT_ID(或沿用 VITE_GOOGLE_CLIENT_ID)
  *   GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY(至少設一個)
  */
-import { z } from 'zod'
-import { invoiceSchema } from '../src/lib/ocrSchema'
 
 export const maxDuration = 60
 
@@ -41,9 +41,117 @@ type ProxyBody = {
   files: ProxyFile[]
 }
 
-type JsonSchema = Record<string, unknown>
-
 const MAX_FILES = 20
+
+/* ---------- 抽取欄位定義(對應 src/lib/ocrSchema.ts) ---------- */
+
+type FieldSpec = {
+  type: 'string' | 'integer'
+  description: string
+  enum?: string[]
+}
+
+const INVOICE_FIELDS: Record<string, FieldSpec> = {
+  doc_type: {
+    type: 'string',
+    enum: ['invoice', 'referral_fee'],
+    description:
+      '單據類型:一般發票請款填 invoice;介紹費申請單(付給個人的介紹費,無發票)填 referral_fee',
+  },
+  invoice_date: {
+    type: 'string',
+    description:
+      '發票開立日期,格式 YYYY/MM/DD,民國年轉西元;介紹費填申請單上的日期,若無則填簽約日期',
+  },
+  invoice_no: {
+    type: 'string',
+    description: '發票號碼,2 英文字母 + 8 數字,不含連字號;介紹費無發票,留空字串',
+  },
+  amount_with_tax: {
+    type: 'integer',
+    description: '發票總計(含稅),純整數,無千分位;介紹費填介紹費總額(未扣稅前)',
+  },
+  vendor_name: {
+    type: 'string',
+    description: '發票賣方公司名稱;介紹費填介紹人姓名(領款人)',
+  },
+  vendor_tax_id: {
+    type: 'string',
+    description: '賣方統編 8 碼;介紹費無統編,留空字串',
+  },
+  vendor_contact: {
+    type: 'string',
+    description:
+      '廠商聯絡人姓名(報價單/請款單上的聯絡人、業務或負責人);介紹費填介紹人姓名;無法辨識留空',
+  },
+  vendor_phone: {
+    type: 'string',
+    description:
+      '廠商連絡電話(市話或手機,含區碼,數字與連字號);介紹費填介紹人連絡電話;無法辨識留空',
+  },
+  payee_id_number: {
+    type: 'string',
+    description: '介紹費申請單上介紹人的身分證字號(1 英文字母 + 9 數字);非介紹費留空字串',
+  },
+  billing_content: {
+    type: 'string',
+    description:
+      '報價單或請款單的主要品項摘要,簡短。必須包含期間(例:租期 2026/03/01~2026/04/30、廣告檔期 3 個月)與數量(例:10 座、x2 檔);不要列出尺寸、體積、容量等規格參數。介紹費則寫「介紹費 - 棟別 + 客戶姓名」(例:介紹費 - A5-10F 客戶張郁杰)',
+  },
+  quoted_amount: {
+    type: 'integer',
+    description: '報價單寫的金額,若無則填 0;介紹費填 0',
+  },
+  withholding_tax: {
+    type: 'integer',
+    description: '介紹費:代扣所得稅(通常為 10%),純整數;非介紹費填 0',
+  },
+  nhi_premium: {
+    type: 'integer',
+    description: '介紹費:代扣二代健保補充保費(通常為 2.11%),純整數;非介紹費填 0',
+  },
+  net_amount: {
+    type: 'integer',
+    description: '介紹費:實領金額(總額 - 代扣所得稅 - 健保補充保費),純整數;非介紹費填 0',
+  },
+  notes: {
+    type: 'string',
+    description: '異常說明,無則留空字串',
+  },
+}
+
+const FIELD_NAMES = Object.keys(INVOICE_FIELDS)
+
+/** 標準 JSON Schema:OpenAI strict 模式與 Claude tool 用 */
+const BASE_SCHEMA = {
+  type: 'object',
+  properties: Object.fromEntries(
+    Object.entries(INVOICE_FIELDS).map(([name, spec]) => [
+      name,
+      spec.enum
+        ? { type: spec.type, enum: spec.enum, description: spec.description }
+        : { type: spec.type, description: spec.description },
+    ]),
+  ),
+  required: FIELD_NAMES,
+  additionalProperties: false,
+}
+
+/** Gemini 的 Schema 是 OpenAPI 子集:型別名稱大寫,且不吃 additionalProperties */
+const GEMINI_SCHEMA = {
+  type: 'OBJECT',
+  properties: Object.fromEntries(
+    Object.entries(INVOICE_FIELDS).map(([name, spec]) => [
+      name,
+      spec.enum
+        ? { type: spec.type.toUpperCase(), enum: spec.enum, description: spec.description }
+        : { type: spec.type.toUpperCase(), description: spec.description },
+    ]),
+  ),
+  required: FIELD_NAMES,
+}
+
+/* ---------- 共用工具 ---------- */
 
 function env(name: string): string {
   return (process.env[name] ?? '').trim()
@@ -52,57 +160,6 @@ function env(name: string): string {
 function isPdf(mediaType: string): boolean {
   return mediaType === 'application/pdf'
 }
-
-/* ---------- JSON Schema:以 src/lib/ocrSchema.ts 的 zod 定義為唯一來源 ---------- */
-
-/** 各家結構化輸出都不吃 $schema / 數值範圍等關鍵字,一律移除 */
-function stripUnsupported(node: JsonSchema): JsonSchema {
-  const out: JsonSchema = {}
-  for (const [key, value] of Object.entries(node)) {
-    if (key === '$schema' || key === 'minimum' || key === 'maximum' || key === 'multipleOf') {
-      continue
-    }
-    if (key === 'properties' && value && typeof value === 'object') {
-      const props: JsonSchema = {}
-      for (const [k, v] of Object.entries(value as JsonSchema)) {
-        props[k] = stripUnsupported(v as JsonSchema)
-      }
-      out[key] = props
-    } else if (key === 'items' && value && typeof value === 'object') {
-      out[key] = stripUnsupported(value as JsonSchema)
-    } else {
-      out[key] = value
-    }
-  }
-  return out
-}
-
-/** Gemini 的 Schema 是 OpenAPI 子集:型別名稱要大寫,且不吃 additionalProperties */
-function toGeminiSchema(node: JsonSchema): JsonSchema {
-  const out: JsonSchema = {}
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'additionalProperties') continue
-    if (key === 'type' && typeof value === 'string') {
-      out[key] = value.toUpperCase()
-    } else if (key === 'properties' && value && typeof value === 'object') {
-      const props: JsonSchema = {}
-      for (const [k, v] of Object.entries(value as JsonSchema)) {
-        props[k] = toGeminiSchema(v as JsonSchema)
-      }
-      out[key] = props
-    } else if (key === 'items' && value && typeof value === 'object') {
-      out[key] = toGeminiSchema(value as JsonSchema)
-    } else {
-      out[key] = value
-    }
-  }
-  return out
-}
-
-const BASE_SCHEMA = stripUnsupported(z.toJSONSchema(invoiceSchema) as JsonSchema)
-const GEMINI_SCHEMA = toGeminiSchema(BASE_SCHEMA)
-
-/* ---------- 各 provider 的呼叫 ---------- */
 
 function requireKey(name: string): string {
   const key = env(name)
@@ -125,13 +182,18 @@ async function readError(res: Response, provider: string): Promise<never> {
 }
 
 function parseJsonOutput(raw: string, provider: string): unknown {
-  const text = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '')
+  const text = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```$/, '')
   try {
     return JSON.parse(text)
   } catch {
     throw new Error(`${provider} 沒有回傳合法 JSON:${text.slice(0, 200)}`)
   }
 }
+
+/* ---------- 各 provider 的呼叫 ---------- */
 
 async function callGoogle(body: ProxyBody): Promise<unknown> {
   const apiKey = requireKey('GEMINI_API_KEY')
@@ -165,13 +227,18 @@ async function callGoogle(body: ProxyBody): Promise<unknown> {
   if (blocked) throw new Error(`Gemini 拒絕處理此請求(${blocked})`)
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
   if (!text) {
-    throw new Error(`Gemini 沒有回傳內容(finishReason: ${data.candidates?.[0]?.finishReason ?? '未知'})`)
+    throw new Error(
+      `Gemini 沒有回傳內容(finishReason: ${data.candidates?.[0]?.finishReason ?? '未知'})`,
+    )
   }
   return parseJsonOutput(text, 'Gemini')
 }
 
 /** OpenAI 與 OpenRouter 共用 Chat Completions 介面 */
-async function callOpenAiCompatible(body: ProxyBody, provider: 'openai' | 'openrouter'): Promise<unknown> {
+async function callOpenAiCompatible(
+  body: ProxyBody,
+  provider: 'openai' | 'openrouter',
+): Promise<unknown> {
   const isOpenAi = provider === 'openai'
   const apiKey = requireKey(isOpenAi ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY')
   const baseUrl = isOpenAi ? 'https://api.openai.com/v1' : 'https://openrouter.ai/api/v1'
