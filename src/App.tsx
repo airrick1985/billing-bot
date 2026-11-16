@@ -3,6 +3,7 @@ import Icon from './components/Icon'
 import LoginGate from './components/LoginGate'
 import Menu, { type MenuItem } from './components/Menu'
 import Onboarding, { resetOnboarding } from './components/Onboarding'
+import PhotoFolderLink from './components/PhotoFolderLink'
 import StepBar from './components/flow/StepBar'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { useBillingFlow, type Stage } from './hooks/useBillingFlow'
@@ -65,7 +66,7 @@ function Workspace() {
       icon: 'folder',
       href: folderId ? folderUrl(folderId) : undefined,
       disabled: !folderId,
-      hint: folderId ? undefined : '首次寫入後建立',
+      hint: folderId ? undefined : '尚未建立',
     },
     'separator',
     ...(role === 'admin'
@@ -118,18 +119,24 @@ function Workspace() {
               完成
             </button>
           ) : (
-            sheetId && (
-              <a
-                href={spreadsheetUrl(sheetId)}
-                target="_blank"
-                rel="noreferrer"
-                title={`開啟「${activeProject?.name}」的請款總表(Google Sheet)`}
-                className="ui-btn ui-btn-ghost hidden px-2.5 py-1.5 text-[13px] text-[var(--ui-ink-2)] sm:inline-flex"
-              >
-                <Icon name="table" size={16} />
-                總表
-              </a>
-            )
+            <div className="hidden items-center sm:flex">
+              {sheetId && (
+                <a
+                  href={spreadsheetUrl(sheetId)}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`開啟「${activeProject?.name}」的請款總表(Google Sheet)`}
+                  className="ui-btn ui-btn-ghost px-2.5 py-1.5 text-[13px] text-[var(--ui-ink-2)]"
+                >
+                  <Icon name="table" size={16} />
+                  總表
+                </a>
+              )}
+              <PhotoFolderLink
+                label="照片"
+                className="ui-btn ui-btn-ghost px-2.5 py-1.5 text-[13px] text-[var(--ui-ink-2)]"
+              />
+            </div>
           )}
 
           <Menu

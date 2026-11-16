@@ -5,7 +5,7 @@
  */
 import type { OcrConfig } from './google/masterSheet'
 import { PROVIDERS, type ProviderId } from './providers'
-import type { Settings } from './settings'
+import { upgradeSpecPrompt, type Settings } from './settings'
 
 export type EffectiveOcr = {
   provider: ProviderId
@@ -27,7 +27,8 @@ export function effectiveOcr(settings: Settings, config: OcrConfig | null): Effe
     return {
       provider: globalProvider,
       model: config!.model.trim() || settings.providers[globalProvider].model,
-      specPrompt: config!.specPrompt.trim() || settings.specPrompt,
+      // 全域設定若還是舊版預設文字,直接用最新版(管理者不必手動重設)
+      specPrompt: upgradeSpecPrompt(config!.specPrompt).trim() || settings.specPrompt,
       adminManaged: true,
     }
   }
@@ -35,7 +36,7 @@ export function effectiveOcr(settings: Settings, config: OcrConfig | null): Effe
   return {
     provider: settings.activeProvider,
     model: settings.providers[settings.activeProvider].model,
-    specPrompt: config?.specPrompt.trim() || settings.specPrompt,
+    specPrompt: upgradeSpecPrompt(config?.specPrompt ?? '').trim() || settings.specPrompt,
     adminManaged: false,
   }
 }

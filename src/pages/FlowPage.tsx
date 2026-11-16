@@ -6,7 +6,9 @@ import { useState } from 'react'
 import type * as XLSX from 'xlsx'
 import ApiKeyBar from '../components/ApiKeyBar'
 import MergeDialog from '../components/MergeDialog'
+import Icon from '../components/Icon'
 import PeriodReportDialog from '../components/PeriodReportDialog'
+import PhotoFolderLink from '../components/PhotoFolderLink'
 import CaptureStage from '../components/flow/CaptureStage'
 import DoneStage from '../components/flow/DoneStage'
 import ProcessingStage from '../components/flow/ProcessingStage'
@@ -148,6 +150,23 @@ export default function FlowPage({ flow, settings, onUpdateProvider }: Props) {
           error={flow.pipelineError}
           skippedNote={flow.skippedNote}
           onOpenReport={() => setShowReport(true)}
+          links={
+            <>
+              {sheetId && (
+                <a
+                  href={spreadsheetUrl(sheetId)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ui-btn px-3 py-1.5 text-[13px]"
+                >
+                  <Icon name="table" size={16} className="text-[var(--ui-green-strong)]" />
+                  請款總表
+                  <Icon name="external" size={11} className="opacity-50" />
+                </a>
+              )}
+              <PhotoFolderLink className="ui-btn px-3 py-1.5 text-[13px]" />
+            </>
+          }
           keyBar={
             <ApiKeyBar
               settings={settings}

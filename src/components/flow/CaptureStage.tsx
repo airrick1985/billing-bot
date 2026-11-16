@@ -42,6 +42,8 @@ type Props = {
   onOpenReport: () => void
   /** 個人 API Key 設定列(只有未啟用雲端代理時才有內容) */
   keyBar: React.ReactNode
+  /** 這個建案的總表與照片資料夾入口 */
+  links: React.ReactNode
 }
 
 export default function CaptureStage({
@@ -62,6 +64,7 @@ export default function CaptureStage({
   skippedNote,
   onOpenReport,
   keyBar,
+  links,
 }: Props) {
   const cameraRef = useRef<HTMLInputElement>(null)
   const libraryRef = useRef<HTMLInputElement>(null)
@@ -193,6 +196,14 @@ export default function CaptureStage({
             </button>
           </div>
         </div>
+
+        {/* 一開始就能打開這個建案的總表與照片資料夾,不用等寫入完成 */}
+        {activeProject && (
+          <div className="flex items-center gap-2 px-4 py-2.5">
+            <span className="mr-auto shrink-0 text-[13px] text-[var(--ui-ink-2)]">快速開啟</span>
+            {links}
+          </div>
+        )}
       </div>
 
       {activeProject && !activeProject.sheetId && (

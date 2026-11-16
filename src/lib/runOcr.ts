@@ -15,6 +15,13 @@ const KIND_HINT: Record<FileKind, string> = {
   unknown: '其他附件',
 }
 
+/**
+ * 報價金額的判讀規則。放在每次請求的提示裡而不是只寫在 SPEC Prompt,
+ * 因為管理者可能存了自訂或舊版的 prompt —— 這條規則不論哪一版都要生效。
+ */
+const AMOUNT_RULE =
+  '金額比對規則(優先於其他說明):報價單/請款單常同時列出原價與優惠價(例:報價金額 120,000、優惠金額 80,000,發票開 80,000),請以發票金額去對照 —— 報價單上只要有任何一個金額(優惠價、折扣後、議價後、實收)與發票含稅金額相符,quoted_amount 就填那個金額,這不是金額不符,notes 不要提;報價為未稅、加 5% 營業稅後與發票相符時,quoted_amount 填含稅後金額,也不算不符。只有報價單上沒有任何金額對得上發票時,才在 notes 註明金額不符'
+
 /** OCR 沒抓到的欄位,以總表歷史廠商資訊回填 */
 function applyKnownInfo(invoice: Invoice, vendor: VendorGroup): Invoice {
   if (!vendor.known) return invoice
@@ -67,7 +74,7 @@ export async function runOcrForVendor(
     knownCategories.length > 0
       ? `。現有請款項目分類:${knownCategories.join('、')} —— billing_category 請優先從中挑選最相符的一項並原字照抄,都不相符才自行命名新分類`
       : ''
-  const hint = `這是廠商「${displayName}」的同一筆請款資料(共 ${vendor.files.length} 份檔案)。${hintDetail}${categoryHint}`
+  const hint = `這是廠商「${displayName}」的同一筆請款資料(共 ${vendor.files.length} 份檔案)。${hintDetail}${categoryHint}。${AMOUNT_RULE}`
 
   try {
     let invoice: Invoice

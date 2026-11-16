@@ -52,7 +52,8 @@ export function validateInvoice(
     if (
       invoice.quoted_amount > 0 &&
       invoice.amount_with_tax > 0 &&
-      invoice.quoted_amount !== invoice.amount_with_tax
+      invoice.quoted_amount !== invoice.amount_with_tax &&
+      !isPreTaxOf(invoice.quoted_amount, invoice.amount_with_tax)
     ) {
       out.push({
         field: 'quoted_amount',
@@ -92,6 +93,11 @@ export function validateInvoice(
   }
 
   return out
+}
+
+/** 報價是未稅金額、加 5% 營業稅後剛好等於發票金額(容許 1 元進位差)—— 不算不符 */
+function isPreTaxOf(quoted: number, invoiced: number): boolean {
+  return Math.abs(Math.round(quoted * 1.05) - invoiced) <= 1
 }
 
 /** 介紹費專屬檢核:身分證字號格式、代扣所得稅 10%、健保補充保費 2.11%、實領金額算式 */

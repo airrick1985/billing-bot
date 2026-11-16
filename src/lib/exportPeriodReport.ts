@@ -7,6 +7,8 @@
  *   ...
  *   總計 |                     | 929,000 |
  *
+ * 列印設定:A4 橫式、寬度縮成一頁、每頁重複表頭、頁尾印頁碼。
+ *
  * 資料來源是 Google Sheet 上該月份已寫入的資料(不是當次 OCR 結果);
  * 請款項目與三個勾選欄在 Step ② 就填好並寫進試算表,預覽時可再臨時調整。
  *
@@ -41,6 +43,22 @@ const COL_WIDTHS = [6, 12, 46, 13, 30, 8, 9, 8]
 const CHECK = '✔'
 const FONT = '標楷體'
 const MONEY_FMT = '#,##0'
+/** Excel 的紙張代碼:9 = A4(不指定的話 Excel 會用 Letter) */
+const PAPER_A4 = 9
+const ROW_HEIGHT = 22
+/** 12pt 字換行後每一行大約佔的高度(pt) */
+const LINE_HEIGHT = 17
+
+/**
+ * 文字在指定欄寬下大約會折成幾行。欄寬單位是「半形字元數」,中文字佔兩格。
+ * Excel 存檔時不會自己算列高,固定列高的話換行的內容印出來會被切掉,所以這裡先估好。
+ */
+function wrappedLines(text: string, colWidth: number): number {
+  let units = 0
+  for (const ch of text) units += ch.charCodeAt(0) > 0xff ? 2 : 1
+  // 欄寬扣掉左右留白
+  return Math.max(1, Math.ceil(units / Math.max(1, colWidth - 2)))
+}
 
 /** 115年8月:民國年 = 西元 - 1911 */
 export function rocPeriodLabel(p: BillingPeriod): string {
@@ -80,7 +98,19 @@ export async function exportPeriodReport(
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('本期請款總表', {
-    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    // 這張表是要印出來送簽的:固定 A4 橫式,寬度縮到一頁內,筆數多時往下自動分頁
+    pageSetup: {
+      paperSize: PAPER_A4,
+      orientation: 'landscape',
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      horizontalCentered: true,
+      margins: { left: 0.4, right: 0.4, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 },
+      // 分頁時每一頁都重複標題與表頭
+      printTitlesRow: '1:2',
+    },
+    headerFooter: { oddFooter: '第 &P 頁,共 &N 頁' },
   })
   ws.columns = COL_WIDTHS.map((width) => ({ width }))
 
@@ -126,10 +156,15 @@ export async function exportPeriodReport(
         cell.numFmt = MONEY_FMT
         cell.alignment = { horizontal: 'right', vertical: 'middle' }
       } else {
-        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: c === 2 }
+        // 請款內容與廠商名稱可能很長,自動換行才不會在列印時被截掉
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: c === 2 || c === 4 }
       }
     })
-    row.height = 22
+    const lines = Math.max(
+      wrappedLines(r.content, COL_WIDTHS[2]),
+      wrappedLines(r.vendor, COL_WIDTHS[4]),
+    )
+    row.height = Math.max(ROW_HEIGHT, lines * LINE_HEIGHT + 4)
   })
 
   // ---- 總計 ----

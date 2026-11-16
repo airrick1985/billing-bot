@@ -111,7 +111,8 @@ const INVOICE_FIELDS: Record<string, FieldSpec> = {
   },
   quoted_amount: {
     type: 'integer',
-    description: '報價單寫的金額,若無則填 0;介紹費填 0',
+    description:
+      '報價單/請款單上「實際要付」的金額(純整數),若無則填 0;介紹費填 0。報價單常同時列出原價與優惠價(例:報價金額 120,000、優惠金額/優惠價/折扣後/議價後/實收 80,000):請以發票金額為準去對照,報價單上只要有任何一個金額與發票含稅金額相符,就填那個金額(此例填 80000),不要填原價。報價為未稅金額、加 5% 營業稅後與發票相符時,填含稅後的金額。以上兩種情況都不是金額不符',
   },
   withholding_tax: {
     type: 'integer',
@@ -154,7 +155,8 @@ const CLASSIFY_FIELDS: Record<string, FieldSpec> = {
   },
   amount: {
     type: 'integer',
-    description: '這份單據的總金額(含稅),純整數、無千分位;看不出來填 0',
+    description:
+      '這份單據「實際要付」的總金額(含稅),純整數、無千分位;看不出來填 0。報價單/請款單同時列出原價與優惠價(優惠金額、折扣後、議價後、實收)時,取優惠後的金額,不要取原價',
   },
   doc_date: {
     type: 'string',
