@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { MergeChoices, MergePlan } from '../lib/exportExcel'
+import Icon from './Icon'
 
 type Props = {
   plan: MergePlan
@@ -16,41 +17,39 @@ export default function MergeDialog({ plan, onConfirm, onCancel }: Props) {
   const nothingToDecide = !hasDuplicates && !needsMonthDecision
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
-      <div className="nb-card relative w-full max-w-lg p-6 shadow-[8px_8px_0_0_#111]">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+      <div className="ui-anim-fade absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onCancel} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="附加到既有 Excel"
+        className="ui-dialog pb-safe relative max-h-[92svh] w-full max-w-lg overflow-y-auto px-5 pt-5 sm:pb-5"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h3 className="text-base font-extrabold">附加到既有 Excel</h3>
-            <p className="mt-1 text-xs text-neutral-500 break-all">目標檔:{plan.filename}</p>
+            <h3 className="text-[17px] font-semibold tracking-tight">附加到既有 Excel</h3>
+            <p className="mt-0.5 break-all text-[13px] text-[var(--ui-ink-2)]">目標檔:{plan.filename}</p>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="nb-btn h-8 w-8 shrink-0 p-0 text-sm"
+            aria-label="關閉"
+            className="ui-btn ui-btn-ghost h-8 w-8 shrink-0 rounded-full p-0 text-[var(--ui-ink-2)]"
           >
-            ✕
+            <Icon name="xmark" size={16} />
           </button>
         </div>
 
-        <div className="nb-frame mt-4 bg-[var(--nb-bg)] p-3 text-xs text-neutral-700">
-          即將寫入 <b>{plan.newRows.length}</b> 列到 <code className="nb-frame mx-1 bg-white px-1">總表</code>
-          {plan.monthSheetName && (
-            <>
-              與 <code className="nb-frame mx-1 bg-white px-1">{plan.monthSheetName}</code>
-            </>
-          )}
-          。
+        <div className="ui-note mt-4 px-3.5 py-2.5 text-[13px]">
+          即將寫入 <b>{plan.newRows.length}</b> 列到「總表」
+          {plan.monthSheetName && <>與「{plan.monthSheetName}」</>}。
         </div>
 
         {needsMonthDecision && (
           <section className="mt-5">
-            <h4 className="text-sm font-extrabold">
-              ⚠ 月份 sheet 已存在
-            </h4>
-            <p className="mt-1 text-xs text-neutral-500">
-              <code className="nb-frame bg-[var(--nb-bg)] px-1">{plan.monthSheetName}</code>
-              {' '}原本已有 {plan.existingMonthRowCount} 列。要如何處理?
+            <h4 className="text-[14px] font-semibold">月份分頁已經存在</h4>
+            <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
+              「{plan.monthSheetName}」原本已有 {plan.existingMonthRowCount} 列,要如何處理?
             </p>
             <div className="mt-2 space-y-2">
               <ChoiceRow
@@ -76,14 +75,14 @@ export default function MergeDialog({ plan, onConfirm, onCancel }: Props) {
 
         {hasDuplicates && (
           <section className="mt-5">
-            <h4 className="text-sm font-extrabold">
-              ⚠ 發票號碼在總表已存在({plan.duplicates.length} 筆)
+            <h4 className="text-[14px] font-semibold">
+              發票號碼在總表已存在({plan.duplicates.length} 筆)
             </h4>
-            <ul className="nb-frame mt-2 max-h-32 space-y-1 overflow-y-auto bg-[var(--nb-bg)] p-2 text-xs">
+            <ul className="ui-note mt-2 max-h-32 space-y-1 overflow-y-auto p-2.5 text-xs">
               {plan.duplicates.map((d) => (
                 <li key={d.invoiceNo} className="flex items-center justify-between gap-2">
-                  <code className="nb-frame bg-white px-1 font-mono">{d.invoiceNo}</code>
-                  <span className="truncate text-neutral-500">
+                  <code className="rounded bg-white px-1.5 py-0.5 font-mono">{d.invoiceNo}</code>
+                  <span className="truncate text-[var(--ui-ink-2)]">
                     新:{d.newVendor} / 舊:{d.existingVendor}
                   </span>
                 </li>
@@ -112,31 +111,27 @@ export default function MergeDialog({ plan, onConfirm, onCancel }: Props) {
         )}
 
         {nothingToDecide && (
-          <p className="nb-frame mt-5 bg-[var(--nb-green-soft)] p-3 text-sm font-bold">
-            ✓ 沒有衝突,可直接寫入。
+          <p className="ui-note ui-note-green mt-5 px-3.5 py-2.5 text-[14px] font-medium">
+            沒有衝突,可以直接寫入。
           </p>
         )}
 
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="nb-btn px-4 py-2 text-sm"
-          >
+        <p className="mt-4 text-[12px] leading-snug text-[var(--ui-ink-2)]">
+          瀏覽器無法直接寫回你電腦上的原檔,下載後請手動取代。檔名會維持「{plan.filename}」。
+        </p>
+
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className="ui-btn ui-btn-lg flex-1 sm:flex-none">
             取消
           </button>
           <button
             type="button"
             onClick={() => onConfirm({ duplicateAction, monthAction })}
-            className="nb-btn nb-btn-primary px-4 py-2 text-sm"
+            className="ui-btn ui-btn-primary ui-btn-lg flex-1 sm:flex-none"
           >
             確認並下載
           </button>
         </div>
-
-        <p className="mt-3 text-[11px] leading-snug text-neutral-500">
-          ⓘ 瀏覽器無法直接寫回你電腦上的原檔,下載後請手動取代。檔名會維持「{plan.filename}」。
-        </p>
       </div>
     </div>
   )
@@ -161,12 +156,12 @@ function ChoiceRow({
 }) {
   return (
     <label
-      className={`nb-frame flex cursor-pointer items-start gap-2 p-2.5 text-sm transition ${
+      className={`ui-frame flex cursor-pointer items-start gap-2.5 p-3 text-sm transition ${
         checked
           ? danger
-            ? 'bg-[var(--nb-red-soft)] shadow-[3px_3px_0_0_#111]'
-            : 'bg-[var(--nb-blue-soft)] shadow-[3px_3px_0_0_#111]'
-          : 'bg-white hover:bg-[var(--nb-bg)]'
+            ? 'border-[var(--ui-red)] bg-[var(--ui-red-soft)]'
+            : 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
+          : 'bg-white hover:bg-[var(--ui-fill-2)]'
       }`}
     >
       <input
@@ -175,11 +170,11 @@ function ChoiceRow({
         value={value}
         checked={checked}
         onChange={onChange}
-        className="mt-1 accent-black"
+        className="mt-0.5 h-4 w-4 accent-[var(--ui-accent)]"
       />
       <div>
-        <div className="font-bold">{label}</div>
-        <div className="text-xs text-neutral-600">{desc}</div>
+        <div className="font-medium">{label}</div>
+        <div className="text-xs text-[var(--ui-ink-2)]">{desc}</div>
       </div>
     </label>
   )

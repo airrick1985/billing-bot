@@ -57,11 +57,11 @@ export default function GlobalOcrCard({
   }
 
   return (
-    <section className="nb-card p-6">
+    <section className="ui-card p-4 sm:p-6">
       <div className="flex items-baseline justify-between">
         <div>
-          <h2 className="text-lg font-extrabold">全域 OCR 設定</h2>
-          <p className="mt-1 text-sm text-neutral-600">
+          <h2 className="text-lg font-semibold">全域 OCR 設定</h2>
+          <p className="mt-1 text-sm text-[var(--ui-ink-2)]">
             AI Provider、模型與 SPEC Prompt,全公司共用,儲存後所有使用者立即生效。
           </p>
         </div>
@@ -73,8 +73,8 @@ export default function GlobalOcrCard({
             key={id}
             type="button"
             onClick={() => switchProvider(id)}
-            className={`nb-btn px-3 py-1.5 text-sm ${
-              id === provider ? 'nb-btn-dark' : ''
+            className={`ui-btn px-3 py-1.5 text-sm ${
+              id === provider ? 'ui-btn-dark' : ''
             }`}
           >
             {PROVIDERS[id].short}
@@ -94,7 +94,7 @@ export default function GlobalOcrCard({
 
       <div className="mt-5">
         <div className="flex items-baseline justify-between">
-          <label htmlFor="spec-prompt" className="text-sm font-bold">
+          <label htmlFor="spec-prompt" className="text-sm font-medium">
             SPEC Prompt
           </label>
           <button
@@ -104,7 +104,7 @@ export default function GlobalOcrCard({
                 setSpecPrompt(DEFAULT_SPEC_PROMPT)
               }
             }}
-            className="nb-link text-xs"
+            className="ui-link text-xs"
           >
             重設為預設
           </button>
@@ -114,30 +114,30 @@ export default function GlobalOcrCard({
           value={specPrompt}
           onChange={(e) => setSpecPrompt(e.target.value)}
           rows={14}
-          className="nb-textarea mt-2 block w-full bg-[var(--nb-bg)] px-3 py-2 font-mono text-xs leading-relaxed focus:bg-white"
+          className="ui-textarea mt-2 block w-full bg-[var(--ui-fill-2)] px-3 py-2 font-mono text-xs leading-relaxed focus:bg-white"
           spellCheck={false}
         />
       </div>
 
       <div className="mt-4 flex items-center justify-end gap-3">
         {dirty && (
-          <span className="nb-badge bg-[var(--nb-amber)] px-2 py-0.5 text-xs">尚未儲存</span>
+          <span className="ui-badge ui-badge-amber px-2 py-0.5 text-xs">尚未儲存</span>
         )}
         <button
           type="button"
           disabled={saving}
           onClick={() => void save()}
-          className="nb-btn nb-btn-primary px-4 py-2 text-sm"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {saving ? '儲存中…' : '儲存全域設定'}
         </button>
       </div>
       {flash && (
         <p
-          className={`nb-frame mt-3 p-3 text-sm font-bold ${
+          className={`ui-note mt-3 px-3.5 py-2.5 text-sm font-medium ${
             flash.kind === 'ok'
-              ? 'bg-[var(--nb-green-soft)]'
-              : 'bg-[var(--nb-red-soft)]'
+              ? 'ui-note-green'
+              : 'ui-note-red'
           }`}
         >
           {flash.kind === 'ok' ? '✓ ' : '⚠ '}
@@ -192,7 +192,7 @@ function ModelField({
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <label htmlFor={`model-${providerId}`} className="text-sm font-bold">
+        <label htmlFor={`model-${providerId}`} className="text-sm font-medium">
           模型
         </label>
         <button
@@ -200,9 +200,9 @@ function ModelField({
           onClick={loadLatest}
           disabled={loading || !apiKey.trim()}
           title={!apiKey.trim() ? '需要個人 API Key 才能抓模型清單(也可直接輸入模型 ID)' : undefined}
-          className="nb-link text-xs disabled:cursor-not-allowed disabled:text-neutral-400 disabled:no-underline disabled:hover:bg-transparent"
+          className="ui-link text-xs disabled:cursor-not-allowed disabled:text-[var(--ui-ink-3)] disabled:no-underline disabled:hover:bg-transparent"
         >
-          {loading ? '載入中…' : '🔄 載入最新'}
+          {loading ? '載入中…' : '載入最新'}
         </button>
       </div>
 
@@ -212,7 +212,7 @@ function ModelField({
         list={datalistId}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="nb-input mt-2 block w-full px-3 py-2 font-mono text-sm"
+        className="ui-input mt-2 block w-full px-3 py-2 font-mono text-sm"
         placeholder={meta.defaultModel}
       />
       <datalist id={datalistId}>
@@ -222,7 +222,7 @@ function ModelField({
       </datalist>
 
       <div className="mt-3">
-        <div className="text-xs font-bold text-neutral-600">推薦預設</div>
+        <div className="text-xs font-medium text-[var(--ui-ink-2)]">推薦預設</div>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {meta.defaultModels.map((m) => {
             const selected = m.value === value
@@ -231,10 +231,10 @@ function ModelField({
                 key={m.value}
                 type="button"
                 onClick={() => onChange(m.value)}
-                className={`nb-frame px-2.5 py-1 text-xs font-medium transition ${
+                className={`ui-frame px-2.5 py-1 text-xs font-medium transition ${
                   selected
-                    ? 'bg-[var(--nb-yellow)] shadow-[2px_2px_0_0_#111]'
-                    : 'bg-white hover:bg-[var(--nb-bg)]'
+                    ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-strong)]'
+                    : 'bg-white hover:bg-[var(--ui-fill-2)]'
                 }`}
                 title={m.hint}
               >
@@ -246,14 +246,14 @@ function ModelField({
       </div>
 
       {cache.models.length > 0 && (
-        <details className="nb-frame mt-3 bg-[var(--nb-bg)]">
-          <summary className="cursor-pointer select-none px-3 py-2 text-xs font-bold">
+        <details className="ui-frame mt-3 bg-[var(--ui-fill-2)]">
+          <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium">
             已載入 <b>{cache.models.length}</b> 個模型
-            <span className="ml-2 font-medium text-neutral-500">
+            <span className="ml-2 font-medium text-[var(--ui-ink-2)]">
               ({fresh ? '24 小時內' : '已過期,建議重新載入'})
             </span>
           </summary>
-          <div className="max-h-56 overflow-y-auto border-t-2 border-black bg-white px-3 py-2">
+          <div className="max-h-56 overflow-y-auto border-t border-[var(--ui-sep)] bg-white px-3 py-2">
             <div className="flex flex-wrap gap-1">
               {cache.models.map((m) => {
                 const selected = m === value
@@ -262,10 +262,10 @@ function ModelField({
                     key={m}
                     type="button"
                     onClick={() => onChange(m)}
-                    className={`nb-frame px-2 py-0.5 font-mono text-[11px] transition ${
+                    className={`ui-frame px-2 py-0.5 font-mono text-[11px] transition ${
                       selected
-                        ? 'bg-[var(--nb-yellow)]'
-                        : 'bg-white hover:bg-[var(--nb-bg)]'
+                        ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-strong)]'
+                        : 'bg-white hover:bg-[var(--ui-fill-2)]'
                     }`}
                   >
                     {m}
@@ -278,8 +278,8 @@ function ModelField({
       )}
 
       {error && (
-        <p className="nb-frame mt-2 bg-[var(--nb-red-soft)] px-2 py-1.5 text-xs font-medium">
-          ⚠️ {error}
+        <p className="ui-note ui-note-red mt-2 px-2.5 py-1.5 text-xs">
+          {error}
         </p>
       )}
     </div>

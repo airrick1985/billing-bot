@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { heicToJpeg, isHeicFile } from '../lib/heic'
 import { isPdfFile, type VendorFile } from '../lib/upload'
+import Icon from './Icon'
 
 /**
  * 產生檔案的本機預覽網址。
@@ -84,8 +85,18 @@ function usePreviewUrl(file: File | null, name: string): Preview {
   }
 }
 
-/** 檔案清單用的小縮圖 */
-export function PhotoThumb({ file, onClick }: { file: VendorFile; onClick: () => void }) {
+type PreviewFile = Pick<VendorFile, 'file' | 'name'>
+
+/** 縮圖;尺寸由 className 決定(預設 44px 方形),點擊放大 */
+export function PhotoThumb({
+  file,
+  onClick,
+  className = 'h-11 w-11',
+}: {
+  file: PreviewFile
+  onClick: () => void
+  className?: string
+}) {
   const pdf = isPdfFile(file)
   const preview = usePreviewUrl(pdf ? null : file.file, file.name)
   const [broken, setBroken] = useState(false)
@@ -95,7 +106,7 @@ export function PhotoThumb({ file, onClick }: { file: VendorFile; onClick: () =>
       type="button"
       onClick={onClick}
       title={`放大檢視 ${file.name}`}
-      className="nb-frame h-11 w-11 shrink-0 overflow-hidden bg-[var(--nb-bg)] p-0 transition hover:shadow-[3px_3px_0_0_#111]"
+      className={`ui-focusable shrink-0 cursor-zoom-in overflow-hidden rounded-[10px] border border-[var(--ui-sep)] bg-[var(--ui-fill-2)] p-0 transition hover:brightness-95 ${className}`}
     >
       {pdf ? (
         <Badge>PDF</Badge>
@@ -120,7 +131,7 @@ export function PhotoThumb({ file, onClick }: { file: VendorFile; onClick: () =>
 
 function Badge({ children }: { children: React.ReactNode }) {
   return (
-    <span className="grid h-full w-full place-items-center text-[9px] font-extrabold text-neutral-600">
+    <span className="grid h-full w-full place-items-center text-[10px] font-semibold text-[var(--ui-ink-2)]">
       {children}
     </span>
   )
@@ -133,7 +144,7 @@ export function PhotoLightbox({
   onIndexChange,
   onClose,
 }: {
-  files: VendorFile[]
+  files: PreviewFile[]
   index: number
   onIndexChange: (i: number) => void
   onClose: () => void
@@ -166,29 +177,30 @@ export function PhotoLightbox({
   const heic = isHeicFile(current.file, current.name)
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col p-4">
-      <div className="absolute inset-0 bg-black/85" onClick={onClose} />
+    <div className="ui-anim-fade fixed inset-0 z-[60] flex flex-col p-3 sm:p-5">
+      <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
 
       <div className="relative flex items-center justify-between gap-3 text-white">
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold">{current.name}</p>
-          <p className="text-xs text-white/70">
+          <p className="truncate text-sm font-semibold">{current.name}</p>
+          <p className="text-xs text-white/60">
             {index + 1} / {files.length}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="nb-btn shrink-0 bg-white px-3 py-1.5 text-sm"
+          aria-label="關閉"
+          className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
         >
-          關閉 ✕
+          <Icon name="xmark" size={18} />
         </button>
       </div>
 
       <div className="relative mt-3 flex min-h-0 flex-1 items-center gap-3">
         {files.length > 1 && (
           <NavButton
-            label="‹"
+            label="prev"
             title="上一張"
             onClick={() => onIndexChange((index - 1 + files.length) % files.length)}
           />
@@ -201,11 +213,13 @@ export function PhotoLightbox({
         */}
         <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center self-stretch">
           {pdf ? (
-            pdfUrl && <iframe src={pdfUrl} title={current.name} className="h-full w-full bg-white" />
+            pdfUrl && (
+              <iframe src={pdfUrl} title={current.name} className="h-full w-full rounded-lg bg-white" />
+            )
           ) : preview.loading ? (
             <div className="text-center text-white">
-              <div className="nb-frame mx-auto h-8 w-8 animate-spin border-t-[var(--nb-yellow)]" />
-              <p className="mt-3 text-sm font-bold">{heic ? 'HEIC 解碼中…' : '載入中…'}</p>
+              <span className="ui-spinner" />
+              <p className="mt-3 text-sm font-semibold">{heic ? 'HEIC 解碼中…' : '載入中…'}</p>
               {heic && (
                 <p className="mt-1 text-xs text-white/70">
                   iPhone 照片需要轉檔才能顯示,第一張會久一點
@@ -213,7 +227,7 @@ export function PhotoLightbox({
               )}
             </div>
           ) : preview.error || broken ? (
-            <div className="nb-card max-w-md bg-white p-6 text-sm font-bold">
+            <div className="ui-card max-w-md bg-white p-6 text-sm font-semibold">
               這張照片無法在瀏覽器顯示。
               <br />
               辨識不受影響,照片仍會正常上傳與歸檔。
@@ -228,14 +242,14 @@ export function PhotoLightbox({
               src={preview.url}
               alt={current.name}
               onError={() => setBroken(true)}
-              className="max-h-full max-w-full object-contain"
+              className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
             />
           )}
         </div>
 
         {files.length > 1 && (
           <NavButton
-            label="›"
+            label="next"
             title="下一張"
             onClick={() => onIndexChange((index + 1) % files.length)}
           />
@@ -250,7 +264,7 @@ function NavButton({
   title,
   onClick,
 }: {
-  label: string
+  label: 'prev' | 'next'
   title: string
   onClick: () => void
 }) {
@@ -259,9 +273,10 @@ function NavButton({
       type="button"
       onClick={onClick}
       title={title}
-      className="nb-btn h-12 w-10 shrink-0 bg-white text-2xl leading-none"
+      aria-label={title}
+      className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
     >
-      {label}
+      <Icon name={label === 'prev' ? 'chevronLeft' : 'chevronRight'} size={20} />
     </button>
   )
 }

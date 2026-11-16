@@ -1,130 +1,498 @@
 @import "tailwindcss";
 
+/*
+ * macOS 風格設計系統。
+ * 原則:淺灰視窗底、白色圓角卡片、髮絲邊線、柔和陰影、系統藍強調色、
+ * 半透明毛玻璃工具列。互動元件的尺寸在觸控裝置上放大到 44pt 觸控目標。
+ */
 :root {
-  font-family: system-ui, "Segoe UI", "Noto Sans TC", Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC",
+    "Helvetica Neue", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   color-scheme: light;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
 
-  /* Neubrutalism palette */
-  --nb-ink: #111111;
-  --nb-bg: #f5f0e4;
-  --nb-yellow: #ffd43b;
-  --nb-pink: #ff90e8;
-  --nb-green: #5fe3a1;
-  --nb-green-soft: #c8f7dd;
-  --nb-blue: #7cc6ff;
-  --nb-blue-soft: #d7ecff;
-  --nb-purple: #c4b5fd;
-  --nb-red: #ff6b6b;
-  --nb-red-soft: #ffd9d9;
-  --nb-amber: #ffc95c;
-  --nb-amber-soft: #ffedc2;
+  /* 文字 */
+  --ui-ink: #1d1d1f;
+  --ui-ink-2: #6e6e73;
+  --ui-ink-3: #a1a1a6;
+
+  /* 表面 */
+  --ui-bg: #f5f5f7;
+  --ui-surface: #ffffff;
+  --ui-fill: rgba(120, 120, 128, 0.12);
+  --ui-fill-2: rgba(120, 120, 128, 0.07);
+  --ui-sep: rgba(60, 60, 67, 0.14);
+
+  /* 系統色 */
+  --ui-accent: #007aff;
+  --ui-accent-strong: #0062cc;
+  --ui-accent-soft: #e5f1ff;
+  --ui-blue: #007aff;
+  --ui-blue-soft: #e5f1ff;
+  --ui-green: #34c759;
+  --ui-green-strong: #1f8a3b;
+  --ui-green-soft: #e6f8ea;
+  --ui-amber: #ff9f0a;
+  --ui-amber-strong: #a85b00;
+  --ui-amber-soft: #fff4e0;
+  --ui-red: #ff3b30;
+  --ui-red-strong: #c9271d;
+  --ui-red-soft: #ffeceb;
+  --ui-yellow: #ffcc00;
+  --ui-purple: #af52de;
+  --ui-purple-soft: #f5e9fc;
+  --ui-pink: #ff2d55;
+
+  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.05);
+  --ui-shadow-pop: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+
+html {
+  background: var(--ui-bg);
 }
 
 body {
   margin: 0;
   min-height: 100svh;
-  background: var(--nb-bg);
-  color: var(--nb-ink);
+  background: var(--ui-bg);
+  color: var(--ui-ink);
+  font-size: 15px;
+  line-height: 1.45;
 }
 
-/* ---- Neubrutalism primitives ---- */
-/* 方正對齊:一律直角、不旋轉、不歪斜;陰影固定右下 offset */
-/* 放在 components 層,讓 Tailwind utility(bg-*、border-* 等)可覆寫 */
+::selection {
+  background: rgba(0, 122, 255, 0.22);
+}
 
+/* 放在 components 層,讓 Tailwind utility(bg-*、px-* 等)可覆寫 */
 @layer components {
-.nb-card {
-  background: #fff;
-  border: 2px solid var(--nb-ink);
-  border-radius: 0;
-  box-shadow: 5px 5px 0 0 var(--nb-ink);
+  /* ---- 卡片與容器 ---- */
+  .ui-card {
+    background: var(--ui-surface);
+    border: 0.5px solid var(--ui-sep);
+    border-radius: 16px;
+    box-shadow: var(--ui-shadow-card);
+  }
+
+  .ui-card-sm {
+    background: var(--ui-surface);
+    border: 0.5px solid var(--ui-sep);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+
+  .ui-frame {
+    border: 1px solid var(--ui-sep);
+    border-radius: 10px;
+  }
+
+  /* 毛玻璃工具列 / 底部動作列 */
+  .ui-toolbar {
+    background: rgba(246, 246, 248, 0.78);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+
+  /* 對話框:桌機置中視窗,手機從底部滑出的 sheet */
+  .ui-dialog {
+    background: var(--ui-surface);
+    border-radius: 14px;
+    box-shadow: var(--ui-shadow-pop);
+  }
+
+  .ui-popover {
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+    backdrop-filter: saturate(180%) blur(24px);
+    border-radius: 12px;
+    box-shadow: var(--ui-shadow-pop);
+  }
+
+  /* ---- 按鈕 ---- */
+  .ui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border: 0.5px solid rgba(0, 0, 0, 0.14);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ui-ink);
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    text-decoration: none;
+    box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.12);
+    transition: background 0.12s ease, transform 0.06s ease, opacity 0.12s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ui-btn:hover:not(:disabled) {
+    background: #f6f6f7;
+  }
+  .ui-btn:active:not(:disabled) {
+    background: #ececee;
+    transform: scale(0.98);
+  }
+  .ui-btn:focus-visible {
+    outline: 3px solid rgba(0, 122, 255, 0.45);
+    outline-offset: 1px;
+  }
+  .ui-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  .ui-btn-primary {
+    border-color: transparent;
+    background: var(--ui-accent);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 0.5px 1.5px rgba(0, 60, 140, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+  }
+  .ui-btn-primary:hover:not(:disabled) {
+    background: #0071eb;
+  }
+  .ui-btn-primary:active:not(:disabled) {
+    background: #0064d2;
+  }
+
+  .ui-btn-green {
+    border-color: transparent;
+    background: var(--ui-green);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 0.5px 1.5px rgba(0, 90, 30, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+  }
+  .ui-btn-green:hover:not(:disabled) {
+    background: #2fb850;
+  }
+  .ui-btn-green:active:not(:disabled) {
+    background: #29a647;
+  }
+
+  .ui-btn-danger {
+    border-color: transparent;
+    background: var(--ui-red);
+    color: #fff;
+    font-weight: 600;
+  }
+  .ui-btn-danger:hover:not(:disabled) {
+    background: #eb3329;
+  }
+  .ui-btn-danger:active:not(:disabled) {
+    background: #d62d24;
+  }
+
+  .ui-btn-dark {
+    border-color: transparent;
+    background: var(--ui-ink);
+    color: #fff;
+  }
+  .ui-btn-dark:hover:not(:disabled) {
+    background: #333336;
+  }
+  .ui-btn-dark:active:not(:disabled) {
+    background: #000;
+  }
+
+  /* 淡色(tinted)按鈕:次要但仍想帶出強調色的動作 */
+  .ui-btn-blue {
+    border-color: transparent;
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-strong);
+    box-shadow: none;
+  }
+  .ui-btn-blue:hover:not(:disabled) {
+    background: #d6e9ff;
+  }
+  .ui-btn-blue:active:not(:disabled) {
+    background: #c5dfff;
+  }
+
+  .ui-btn-pink {
+    border-color: transparent;
+    background: var(--ui-purple-soft);
+    color: #7d2fa8;
+    box-shadow: none;
+  }
+  .ui-btn-pink:hover:not(:disabled) {
+    background: #eedbf9;
+  }
+
+  /* 無邊框按鈕:工具列圖示、取消等最低強度動作 */
+  .ui-btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  .ui-btn-ghost:hover:not(:disabled) {
+    background: var(--ui-fill);
+  }
+  .ui-btn-ghost:active:not(:disabled) {
+    background: rgba(120, 120, 128, 0.2);
+  }
+
+  /* 主要流程的大按鈕(手機底部 CTA) */
+  .ui-btn-lg {
+    min-height: 48px;
+    border-radius: 12px;
+    padding: 0 1.25rem;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  /* ---- 表單 ---- */
+  .ui-input,
+  .ui-select,
+  .ui-textarea {
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ui-ink);
+    transition: box-shadow 0.12s ease, border-color 0.12s ease;
+  }
+  .ui-input:focus,
+  .ui-select:focus,
+  .ui-textarea:focus {
+    outline: none;
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 3.5px rgba(0, 122, 255, 0.22);
+  }
+  .ui-input::placeholder,
+  .ui-textarea::placeholder {
+    color: var(--ui-ink-3);
+  }
+  .ui-input:disabled,
+  .ui-select:disabled,
+  .ui-textarea:disabled {
+    background: var(--ui-fill-2);
+    color: var(--ui-ink-2);
+  }
+
+  /* macOS pop-up button:自繪上下箭頭 */
+  .ui-select {
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+    padding-right: 1.9rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'%3E%3Cpath d='M1.5 5 5 1.5 8.5 5M1.5 9 5 12.5 8.5 9' fill='none' stroke='%236e6e73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    box-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.08);
+  }
+
+  /* 欄位有問題時的提示外觀 */
+  .ui-invalid {
+    border-color: var(--ui-amber) !important;
+    background: var(--ui-amber-soft) !important;
+  }
+
+  /* ---- 標籤 ---- */
+  .ui-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 999px;
+    background: var(--ui-fill);
+    color: var(--ui-ink-2);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .ui-badge-green {
+    background: var(--ui-green-soft);
+    color: var(--ui-green-strong);
+  }
+  .ui-badge-amber {
+    background: var(--ui-amber-soft);
+    color: var(--ui-amber-strong);
+  }
+  .ui-badge-red {
+    background: var(--ui-red-soft);
+    color: var(--ui-red-strong);
+  }
+  .ui-badge-blue {
+    background: var(--ui-accent-soft);
+    color: var(--ui-accent-strong);
+  }
+  .ui-badge-purple {
+    background: var(--ui-purple-soft);
+    color: #7d2fa8;
+  }
+
+  .ui-link {
+    color: var(--ui-accent);
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ui-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* ---- 提示橫幅 ---- */
+  .ui-note {
+    border-radius: 10px;
+    background: var(--ui-fill-2);
+    color: var(--ui-ink);
+  }
+  .ui-note-amber {
+    background: var(--ui-amber-soft);
+    color: #6b3a00;
+  }
+  .ui-note-red {
+    background: var(--ui-red-soft);
+    color: #8f1a12;
+  }
+  .ui-note-green {
+    background: var(--ui-green-soft);
+    color: #14602a;
+  }
+  .ui-note-blue {
+    background: var(--ui-accent-soft);
+    color: #00448f;
+  }
+
+  /* ---- 進度 ---- */
+  .ui-spinner {
+    display: inline-block;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    border: 2.5px solid var(--ui-fill);
+    border-top-color: var(--ui-accent);
+    animation: ui-spin 0.75s linear infinite;
+  }
+
+  .ui-progress {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--ui-fill);
+  }
+  .ui-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--ui-accent);
+    transition: width 0.3s ease;
+  }
+
+  /* 分段控制(segmented control) */
+  .ui-seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--ui-fill);
+  }
+  .ui-seg > button {
+    border-radius: 7px;
+    padding: 0.3rem 0.8rem;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ui-ink);
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .ui-seg > button[aria-pressed='true'] {
+    background: #fff;
+    box-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    font-weight: 600;
+  }
+
+  /* 鍵盤可聚焦的非按鈕元素共用的聚焦外框 */
+  .ui-focusable:focus-visible {
+    outline: 3px solid rgba(0, 122, 255, 0.45);
+    outline-offset: 2px;
+  }
 }
 
-.nb-card-sm {
-  background: #fff;
-  border: 2px solid var(--nb-ink);
-  border-radius: 0;
-  box-shadow: 3px 3px 0 0 var(--nb-ink);
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.nb-frame {
-  border: 2px solid var(--nb-ink);
-  border-radius: 0;
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.nb-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  border: 2px solid var(--nb-ink);
-  border-radius: 0;
-  background: #fff;
-  color: var(--nb-ink);
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 3px 3px 0 0 var(--nb-ink);
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
-}
-.nb-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 0 var(--nb-ink);
-}
-.nb-btn:active:not(:disabled) {
-  transform: translate(3px, 3px);
-  box-shadow: 0 0 0 0 var(--nb-ink);
-}
-.nb-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  box-shadow: none;
+@keyframes ui-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
 }
 
-.nb-btn-primary { background: var(--nb-yellow); }
-.nb-btn-dark { background: var(--nb-ink); color: #fff; }
-.nb-btn-green { background: var(--nb-green); }
-.nb-btn-blue { background: var(--nb-blue); }
-.nb-btn-pink { background: var(--nb-pink); }
-.nb-btn-danger { background: var(--nb-red); }
-
-.nb-input,
-.nb-select,
-.nb-textarea {
-  border: 2px solid var(--nb-ink);
-  border-radius: 0;
-  background: #fff;
-  color: var(--nb-ink);
-}
-.nb-input:focus,
-.nb-select:focus,
-.nb-textarea:focus {
-  outline: none;
-  box-shadow: 3px 3px 0 0 var(--nb-ink);
-}
-.nb-input::placeholder,
-.nb-textarea::placeholder {
-  color: #8a8578;
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-.nb-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  border: 2px solid var(--nb-ink);
-  border-radius: 0;
-  font-weight: 700;
-  line-height: 1.1;
+.ui-anim-pop {
+  animation: ui-pop-in 0.18s ease-out both;
+}
+.ui-anim-fade {
+  animation: ui-fade-in 0.2s ease-out both;
 }
 
-.nb-link {
-  font-weight: 700;
-  color: var(--nb-ink);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
+/* 手機:對話框改為底部 sheet;輸入框字級至少 16px,避免 iOS 聚焦時自動放大頁面 */
+@media (max-width: 639px) {
+  .ui-dialog {
+    border-radius: 16px 16px 0 0;
+    animation: ui-sheet-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
 }
-.nb-link:hover {
-  background: var(--nb-yellow);
+@media (min-width: 640px) {
+  .ui-dialog {
+    animation: ui-pop-in 0.18s ease-out both;
+  }
 }
+@media (pointer: coarse) {
+  .ui-input,
+  .ui-select,
+  .ui-textarea {
+    font-size: 16px !important;
+    min-height: 40px;
+  }
+  .ui-btn {
+    min-height: 36px;
+  }
+  .ui-btn-lg {
+    min-height: 50px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 底部固定列避開 iPhone 的 Home Indicator */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }

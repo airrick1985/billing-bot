@@ -1,46 +1,18 @@
 import { generateObject } from 'ai'
 import { getModel } from './aiClient'
 import { effectiveOcr } from './effectiveOcr'
+import { fileToPart, fileToProxyFile, type FilePart, type ImagePart, type TextPart } from './fileParts'
 import type { OcrConfig } from './google/masterSheet'
-import { compressImage } from './imageCompress'
 import { invoiceSchema, type Invoice } from './ocrSchema'
-import { isProxyEnabled, runOcrViaProxy, type ProxyFile } from './ocrProxy'
+import { isProxyEnabled, runOcrViaProxy } from './ocrProxy'
 import type { Settings } from './settings'
-import { isPdfFile, type VendorFile, type VendorGroup } from './upload'
+import type { FileKind, VendorGroup } from './upload'
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(new Error(`讀取檔案失敗:${file.name}`))
-    reader.readAsDataURL(file)
-  })
-}
-
-type ImagePart = { type: 'image'; image: string }
-type FilePart = { type: 'file'; data: string; mediaType: string }
-type TextPart = { type: 'text'; text: string }
-
-async function prepareFile(vf: VendorFile): Promise<File> {
-  return isPdfFile(vf) ? vf.file : compressImage(vf.file)
-}
-
-async function fileToPart(vf: VendorFile): Promise<ImagePart | FilePart> {
-  const dataUrl = await readFileAsDataUrl(await prepareFile(vf))
-  if (isPdfFile(vf)) {
-    return { type: 'file', data: dataUrl, mediaType: 'application/pdf' }
-  }
-  return { type: 'image', image: dataUrl }
-}
-
-async function fileToProxyFile(vf: VendorFile): Promise<ProxyFile> {
-  const dataUrl = await readFileAsDataUrl(await prepareFile(vf))
-  const m = dataUrl.match(/^data:([^;,]+);base64,(.*)$/s)
-  if (!m) throw new Error(`無法編碼檔案:${vf.name}`)
-  return {
-    mediaType: isPdfFile(vf) ? 'application/pdf' : m[1],
-    data: m[2],
-  }
+const KIND_HINT: Record<FileKind, string> = {
+  invoice: '發票',
+  quote: '報價單/請款單',
+  referral: '介紹費申請單',
+  unknown: '其他附件',
 }
 
 /** OCR 沒抓到的欄位,以總表歷史廠商資訊回填 */
@@ -86,14 +58,16 @@ export async function runOcrForVendor(
   const displayName =
     vendor.index > 1 ? `${vendor.displayName}(第 ${vendor.index} 筆)` : vendor.displayName
 
+  // 第一階段已逐張分類過,把結果告訴模型,省得它重新猜每張是什麼
+  const kinds = vendor.files.map((f, i) => `第 ${i + 1} 份是${KIND_HINT[f.kind]}`).join('、')
   const hintDetail = vendor.hasReferral
-    ? '此資料夾檔名含「介紹費」,應為介紹費申請單(doc_type: referral_fee,無發票)'
-    : '可能是發票 + 報價單/請款單,也可能是介紹費申請單(無發票),請先判斷 doc_type'
+    ? `初步分類:${kinds}。含介紹費申請單,應為介紹費(doc_type: referral_fee,無發票)`
+    : `初步分類:${kinds}。一般是發票搭配報價單/請款單,也可能是介紹費申請單(無發票),請先判斷 doc_type`
   const categoryHint =
     knownCategories.length > 0
       ? `。現有請款項目分類:${knownCategories.join('、')} —— billing_category 請優先從中挑選最相符的一項並原字照抄,都不相符才自行命名新分類`
       : ''
-  const hint = `這是廠商「${displayName}」的請款資料(共 ${vendor.files.length} 份檔案)。${hintDetail}${categoryHint}`
+  const hint = `這是廠商「${displayName}」的同一筆請款資料(共 ${vendor.files.length} 份檔案)。${hintDetail}${categoryHint}`
 
   try {
     let invoice: Invoice

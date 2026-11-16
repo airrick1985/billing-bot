@@ -1,9 +1,13 @@
 /**
  * OCR Proxy 前端:部署時設 VITE_OCR_PROXY_URL(例如 /api/ocr),
- * OCR 改走後端,API Key 由伺服器環境變數保管,前端不再需要輸入。
+ * AI 呼叫改走後端,API Key 由伺服器環境變數保管,前端不再需要輸入。
+ *
+ * 後端同一支函式處理兩種工作(task):
+ * - extract:一筆請款的所有照片 → 請款欄位(invoiceSchema)
+ * - classify:單張照片 → 單據種類與配對用的關鍵資訊(photoMetaSchema)
  */
 import { getAccessToken } from './google/auth'
-import { invoiceSchema, type Invoice } from './ocrSchema'
+import { invoiceSchema, photoMetaSchema, type Invoice, type RawPhotoMeta } from './ocrSchema'
 import type { ProviderId } from './providers'
 
 export function getProxyUrl(): string {
@@ -29,10 +33,13 @@ export type ProxyRequest = {
   files: ProxyFile[]
 }
 
-export async function runOcrViaProxy(
+type ProxyTask = 'extract' | 'classify'
+
+async function callProxy(
+  task: ProxyTask,
   params: ProxyRequest,
   signal?: AbortSignal,
-): Promise<Invoice> {
+): Promise<Record<string, unknown>> {
   const token = await getAccessToken()
   const res = await fetch(getProxyUrl(), {
     method: 'POST',
@@ -40,7 +47,7 @@ export async function runOcrViaProxy(
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(params),
+    body: JSON.stringify({ ...params, task }),
     signal,
   })
 
@@ -59,10 +66,29 @@ export async function runOcrViaProxy(
     const err = (data as { error?: string }).error
     throw new Error(err || `OCR Proxy 錯誤(${res.status})`)
   }
+  return data as Record<string, unknown>
+}
 
-  const parsed = invoiceSchema.safeParse((data as { invoice?: unknown }).invoice)
+export async function runOcrViaProxy(
+  params: ProxyRequest,
+  signal?: AbortSignal,
+): Promise<Invoice> {
+  const data = await callProxy('extract', params, signal)
+  const parsed = invoiceSchema.safeParse(data.invoice)
   if (!parsed.success) {
     throw new Error('OCR Proxy 回傳的資料格式不符')
+  }
+  return parsed.data
+}
+
+export async function classifyViaProxy(
+  params: ProxyRequest,
+  signal?: AbortSignal,
+): Promise<RawPhotoMeta> {
+  const data = await callProxy('classify', params, signal)
+  const parsed = photoMetaSchema.safeParse(data.meta)
+  if (!parsed.success) {
+    throw new Error('OCR Proxy 回傳的分類格式不符(後端可能尚未更新)')
   }
   return parsed.data
 }

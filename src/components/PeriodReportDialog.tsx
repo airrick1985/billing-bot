@@ -3,7 +3,7 @@
  *
  * 資料來自 Google Sheet 上該月份已寫入的資料(不是當次 OCR 結果),
  * 所以看到的就是總表上實際有的東西 —— 包含同事先前寫入的批次。
- * 請款項目與附件/合約書/回郵 在 Step ② 就填好並寫進試算表,這裡會直接帶入;
+ * 請款項目與附件/合約書/回郵 在確認畫面就填好並寫進試算表,這裡會直接帶入;
  * 在這裡的修改只影響本次下載的 Excel,不回寫試算表。
  */
 import { useEffect, useMemo, useState } from 'react'
@@ -15,6 +15,7 @@ import {
   type PeriodReportRow,
 } from '../lib/exportPeriodReport'
 import type { BillingPeriod } from '../lib/upload'
+import Icon from './Icon'
 
 type Extras = {
   category: string
@@ -53,7 +54,7 @@ export default function PeriodReportDialog({
     readMonthBillingRows(sheetId, monthName)
       .then((data) => {
         if (cancelled) return
-        // 直接帶入 Step ② 已填、且已寫進試算表的值;這裡改動只影響這次下載,不回寫
+        // 直接帶入確認畫面已填、且已寫進試算表的值;這裡改動只影響這次下載,不回寫
         const init: Record<string, Extras> = {}
         for (const r of data) {
           init[rowKey(r)] = {
@@ -137,146 +138,165 @@ export default function PeriodReportDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="nb-card relative flex max-h-[90vh] w-full max-w-5xl flex-col p-6 shadow-[8px_8px_0_0_#111]">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h3 className="text-base font-extrabold">
-              本期請款總表預覽 — {projectName} {rocPeriodLabel(period)}
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+      <div className="ui-anim-fade absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="本期請款表預覽"
+        className="ui-dialog relative flex max-h-[92svh] w-full max-w-5xl flex-col"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--ui-sep)] px-5 py-4">
+          <div className="min-w-0">
+            <h3 className="text-[17px] font-semibold tracking-tight">
+              {projectName} · {rocPeriodLabel(period)} 請款表
             </h3>
-            <p className="mt-1 text-xs text-neutral-500">
-              資料來自試算表的「{monthName}」內容,已帶入 Step ② 填好的請款項目與勾選欄。
-              這裡的修改只影響本次下載的 Excel,不會回寫試算表。
+            <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
+              試算表「{monthName}」目前的內容。在這裡的修改只影響這次下載的 Excel,不會改到試算表。
             </p>
           </div>
-          <button type="button" onClick={onClose} className="nb-btn h-8 w-8 shrink-0 p-0 text-sm">
-            ✕
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="關閉"
+            className="ui-btn ui-btn-ghost h-8 w-8 shrink-0 rounded-full p-0 text-[var(--ui-ink-2)]"
+          >
+            <Icon name="xmark" size={16} />
           </button>
         </div>
 
-        {error && (
-          <p className="nb-frame mt-3 bg-[var(--nb-red-soft)] p-3 text-sm font-medium">⚠ {error}</p>
-        )}
+        <div className="flex min-h-0 flex-1 flex-col px-5 py-4">
+          {error && (
+            <p className="ui-note ui-note-red mb-3 break-words px-3.5 py-2.5 text-[13px]">{error}</p>
+          )}
 
-        {!rows && !error && (
-          <div className="py-12 text-center">
-            <div className="nb-frame mx-auto h-8 w-8 animate-spin border-t-[var(--nb-yellow)]" />
-            <p className="mt-3 text-sm font-bold">讀取「{monthName}」資料中…</p>
-          </div>
-        )}
-
-        {rows && rows.length === 0 && (
-          <div className="nb-frame mt-4 bg-[var(--nb-amber-soft)] p-4 text-sm font-medium">
-            「{monthName}」目前沒有任何已寫入的請款資料。請先在 Step ②
-            完成辨識並「寫入 Google Sheet」,再回來下載總表。
-          </div>
-        )}
-
-        {rows && rows.length > 0 && (
-          <>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold">
-                共 {rows.length} 筆・總計 {total.toLocaleString()} 元
-              </span>
-              <button
-                type="button"
-                onClick={() => setAll(!allChecked)}
-                className="nb-btn px-3 py-1.5 text-xs"
-              >
-                {allChecked ? '全部取消勾選' : '三欄全部勾選'}
-              </button>
+          {!rows && !error && (
+            <div className="py-14 text-center">
+              <span className="ui-spinner" style={{ width: 28, height: 28 }} />
+              <p className="mt-3 text-sm text-[var(--ui-ink-2)]">讀取「{monthName}」資料中…</p>
             </div>
+          )}
 
-            <div className="nb-frame mt-2 min-h-0 flex-1 overflow-auto bg-white">
-              <table className="w-full border-collapse text-xs">
-                <thead className="sticky top-0 bg-[var(--nb-bg)]">
-                  <tr className="border-b-2 border-black text-left">
-                    <th className="w-10 p-2 font-extrabold">項目</th>
-                    <th className="w-28 p-2 font-extrabold">請款項目</th>
-                    <th className="p-2 font-extrabold">請款內容</th>
-                    <th className="w-24 p-2 text-right font-extrabold">請款金額</th>
-                    <th className="w-48 p-2 font-extrabold">請款廠商</th>
-                    <th className="w-12 p-2 text-center font-extrabold">附件</th>
-                    <th className="w-14 p-2 text-center font-extrabold">合約書</th>
-                    <th className="w-12 p-2 text-center font-extrabold">回郵</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, i) => {
-                    const key = rowKey(r)
-                    const e = extras[key]
-                    return (
-                      <tr key={`${key}-${i}`} className="border-b border-neutral-300">
-                        <td className="p-2 text-center font-bold">{i + 1}</td>
-                        <td className="p-2">
-                          <input
-                            type="text"
-                            list="period-report-categories"
-                            value={e?.category ?? ''}
-                            onChange={(ev) => patch(key, { category: ev.target.value })}
-                            placeholder="例:廣告款"
-                            className="nb-input w-full px-1.5 py-1 text-xs"
-                          />
-                        </td>
-                        <td className="p-2">{r.billingContent}</td>
-                        <td className="p-2 text-right font-bold tabular-nums">
-                          {r.amount.toLocaleString()}
-                        </td>
-                        <td className="p-2">{r.vendorName}</td>
-                        <td className="p-2 text-center">
-                          <Check
-                            checked={!!e?.attachment}
-                            onChange={(v) => patch(key, { attachment: v })}
-                          />
-                        </td>
-                        <td className="p-2 text-center">
-                          <Check
-                            checked={!!e?.contract}
-                            onChange={(v) => patch(key, { contract: v })}
-                          />
-                        </td>
-                        <td className="p-2 text-center">
-                          <Check
-                            checked={!!e?.returnMail}
-                            onChange={(v) => patch(key, { returnMail: v })}
-                          />
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  <tr className="border-t-2 border-black bg-[var(--nb-bg)]">
-                    <td colSpan={3} className="p-2 text-center font-extrabold text-red-600">
-                      總計
-                    </td>
-                    <td className="p-2 text-right font-extrabold tabular-nums text-red-600">
-                      {total.toLocaleString()}
-                    </td>
-                    <td colSpan={4} />
-                  </tr>
-                </tbody>
-              </table>
+          {rows && rows.length === 0 && (
+            <div className="ui-note ui-note-amber px-4 py-3.5 text-[14px]">
+              <p className="font-semibold">「{monthName}」還沒有已寫入的請款資料</p>
+              <p className="mt-0.5 opacity-80">
+                先拍照上傳這個月的單據,確認並寫入後,就能在這裡下載請款表。
+              </p>
             </div>
+          )}
 
-            <datalist id="period-report-categories">
-              {CATEGORY_OPTIONS.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </>
-        )}
+          {rows && rows.length > 0 && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[13px] text-[var(--ui-ink-2)]">
+                  共 <b className="text-[var(--ui-ink)]">{rows.length}</b> 筆・合計{' '}
+                  <b className="tabular-nums text-[var(--ui-ink)]">${total.toLocaleString()}</b>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAll(!allChecked)}
+                  className="ui-btn px-2.5 py-1.5 text-[13px]"
+                >
+                  {allChecked ? '取消全部勾選' : '附件・合約・回郵全勾'}
+                </button>
+              </div>
 
-        <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="nb-btn px-4 py-2 text-sm">
+              <div className="ui-frame mt-2.5 min-h-0 flex-1 overflow-auto bg-white">
+                <table className="w-full min-w-[720px] border-collapse text-[13px]">
+                  <thead className="sticky top-0 z-10 bg-[#f7f7f8] text-left text-[12px] text-[var(--ui-ink-2)]">
+                    <tr className="border-b border-[var(--ui-sep)]">
+                      <th className="w-10 px-2.5 py-2 text-center font-medium">#</th>
+                      <th className="w-32 px-2.5 py-2 font-medium">請款項目</th>
+                      <th className="px-2.5 py-2 font-medium">請款內容</th>
+                      <th className="w-28 px-2.5 py-2 text-right font-medium">金額</th>
+                      <th className="w-44 px-2.5 py-2 font-medium">廠商</th>
+                      <th className="w-12 px-1 py-2 text-center font-medium">附件</th>
+                      <th className="w-14 px-1 py-2 text-center font-medium">合約書</th>
+                      <th className="w-12 px-1 py-2 text-center font-medium">回郵</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r, i) => {
+                      const key = rowKey(r)
+                      const e = extras[key]
+                      return (
+                        <tr key={`${key}-${i}`} className="border-b border-[var(--ui-sep)]">
+                          <td className="px-2.5 py-2 text-center text-[var(--ui-ink-2)]">{i + 1}</td>
+                          <td className="px-2.5 py-1.5">
+                            <input
+                              type="text"
+                              list="period-report-categories"
+                              value={e?.category ?? ''}
+                              onChange={(ev) => patch(key, { category: ev.target.value })}
+                              placeholder="例:廣告款"
+                              aria-label={`第 ${i + 1} 筆的請款項目`}
+                              className="ui-input w-full px-2 py-1 text-[13px]"
+                            />
+                          </td>
+                          <td className="px-2.5 py-2">{r.billingContent}</td>
+                          <td className="px-2.5 py-2 text-right font-semibold tabular-nums">
+                            {r.amount.toLocaleString()}
+                          </td>
+                          <td className="px-2.5 py-2">{r.vendorName}</td>
+                          <td className="px-1 py-2 text-center">
+                            <Check
+                              label={`第 ${i + 1} 筆附件`}
+                              checked={!!e?.attachment}
+                              onChange={(v) => patch(key, { attachment: v })}
+                            />
+                          </td>
+                          <td className="px-1 py-2 text-center">
+                            <Check
+                              label={`第 ${i + 1} 筆合約書`}
+                              checked={!!e?.contract}
+                              onChange={(v) => patch(key, { contract: v })}
+                            />
+                          </td>
+                          <td className="px-1 py-2 text-center">
+                            <Check
+                              label={`第 ${i + 1} 筆回郵`}
+                              checked={!!e?.returnMail}
+                              onChange={(v) => patch(key, { returnMail: v })}
+                            />
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    <tr className="bg-[#f7f7f8]">
+                      <td colSpan={3} className="px-2.5 py-2.5 text-right font-semibold">
+                        總計
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right text-[15px] font-semibold tabular-nums">
+                        {total.toLocaleString()}
+                      </td>
+                      <td colSpan={4} />
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <datalist id="period-report-categories">
+                {CATEGORY_OPTIONS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </>
+          )}
+        </div>
+
+        <div className="pb-safe flex justify-end gap-2 border-t border-[var(--ui-sep)] px-5 pt-3 sm:pb-3">
+          <button type="button" onClick={onClose} className="ui-btn ui-btn-lg flex-1 sm:flex-none">
             取消
           </button>
           <button
             type="button"
             onClick={() => void download()}
             disabled={!rows || rows.length === 0 || downloading}
-            className="nb-btn nb-btn-primary px-4 py-2 text-sm"
+            className="ui-btn ui-btn-primary ui-btn-lg flex-1 sm:flex-none"
           >
-            {downloading ? '產生中…' : '確認並下載 Excel'}
+            <Icon name="download" size={18} />
+            {downloading ? '產生中…' : '下載 Excel'}
           </button>
         </div>
       </div>
@@ -285,18 +305,21 @@ export default function PeriodReportDialog({
 }
 
 function Check({
+  label,
   checked,
   onChange,
 }: {
+  label: string
   checked: boolean
   onChange: (v: boolean) => void
 }) {
   return (
     <input
       type="checkbox"
+      aria-label={label}
       checked={checked}
       onChange={(e) => onChange(e.target.checked)}
-      className="h-4 w-4 cursor-pointer accent-[var(--nb-ink)]"
+      className="h-[18px] w-[18px] cursor-pointer accent-[var(--ui-accent)]"
     />
   )
 }

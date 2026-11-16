@@ -73,7 +73,11 @@ export function validateInvoice(
 
   if (!invoice.vendor_name) {
     out.push({ field: 'vendor_name', message: referral ? '介紹人姓名為空' : '賣方名稱為空' })
-  } else if (!vendorNameMatches(invoice.vendor_name, vendor.displayName)) {
+  } else if (
+    // 自動分組的名稱本來就取自同一批照片,比對沒有意義,還會在使用者修正名稱時誤報
+    !vendor.autoGrouped &&
+    !vendorNameMatches(invoice.vendor_name, vendor.displayName)
+  ) {
     out.push({
       field: 'vendor_name',
       message: `與資料夾「${vendor.displayName}」不一致`,
@@ -81,10 +85,10 @@ export function validateInvoice(
   }
 
   if (!referral && !vendor.hasReferral && !vendor.hasInvoice) {
-    out.push({ field: 'missing_invoice', message: '資料夾缺發票圖' })
+    out.push({ field: 'missing_invoice', message: '缺發票照片' })
   }
   if (!referral && !vendor.hasReferral && !vendor.hasQuote) {
-    out.push({ field: 'missing_quote', message: '資料夾缺報價單/請款單' })
+    out.push({ field: 'missing_quote', message: '缺報價單/請款單照片' })
   }
 
   return out

@@ -1,11 +1,29 @@
 export type FileKind = 'invoice' | 'quote' | 'referral' | 'unknown'
 
+/**
+ * AI 對單張照片的初步判讀:單據種類 + 用來把照片配對成「一筆請款」的關鍵資訊。
+ * 使用者不需要手動標註,種類與分組都由這份資料推得。
+ */
+export type PhotoMeta = {
+  kind: FileKind
+  vendorName: string
+  taxId: string
+  invoiceNo: string
+  amount: number
+  date: string
+}
+
 export type VendorFile = {
   name: string
+  /** 批次內唯一的識別(新流程為照片 id) */
   relativePath: string
   size: number
   file: File
   kind: FileKind
+  /** AI 分類結果;尚未分類或分類失敗時沒有 */
+  meta?: PhotoMeta
+  /** 分類失敗的原因(顯示給使用者並可重試) */
+  classifyError?: string
 }
 
 /** 從建案總表撈到的歷史廠商資訊,用於預填與比對 */
@@ -24,6 +42,10 @@ export type VendorGroup = {
   hasQuote: boolean
   hasReferral: boolean
   known?: KnownVendorInfo
+  /** 由 AI 依照片內容自動分組(名稱不是使用者輸入的) */
+  autoGrouped?: boolean
+  /** 分組時的不確定之處,提示使用者確認 */
+  groupNote?: string
 }
 
 export type BillingPeriod = {
@@ -43,7 +65,7 @@ export type ParsedUpload = {
 const ACCEPTED_EXT = /\.(jpe?g|png|webp|heic|heif|pdf)$/i
 
 /** 是否為 PDF:優先看 MIME,沒有(某些瀏覽器拖曳時為空)才看副檔名 */
-export function isPdfFile(f: VendorFile): boolean {
+export function isPdfFile(f: Pick<VendorFile, 'file' | 'name'>): boolean {
   return f.file.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 }
 

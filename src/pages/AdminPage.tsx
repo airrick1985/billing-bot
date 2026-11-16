@@ -25,8 +25,8 @@ export default function AdminPage() {
 
   if (role !== 'admin') {
     return (
-      <section className="nb-card border-dashed p-12 text-center">
-        <p className="font-bold text-neutral-500">此頁面僅限管理者使用。</p>
+      <section className="ui-card p-12 text-center">
+        <p className="font-medium text-[var(--ui-ink-2)]">此頁面僅限管理者使用。</p>
       </section>
     )
   }
@@ -56,8 +56,8 @@ function FlashNote({ flash }: { flash: { kind: 'ok' | 'err'; text: string } | nu
   if (!flash) return null
   return (
     <p
-      className={`nb-frame mt-3 p-3 text-sm font-bold ${
-        flash.kind === 'ok' ? 'bg-[var(--nb-green-soft)]' : 'bg-[var(--nb-red-soft)]'
+      className={`ui-note mt-3 px-3.5 py-2.5 text-sm font-medium ${
+        flash.kind === 'ok' ? 'ui-note-green' : 'ui-note-red'
       }`}
     >
       {flash.kind === 'ok' ? '✓ ' : '⚠ '}
@@ -177,18 +177,18 @@ function ProjectsAdmin() {
   }
 
   return (
-    <section className="nb-card p-6">
+    <section className="ui-card p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-extrabold">建案管理</h2>
-          <p className="mt-1 text-sm text-neutral-600">
+          <h2 className="text-lg font-semibold">建案管理</h2>
+          <p className="mt-1 text-sm text-[var(--ui-ink-2)]">
             每個建案對應一份 Google Sheet。沒有試算表的建案可按「建立」自動產生。
           </p>
         </div>
         <button
           type="button"
           onClick={addRow}
-          className="nb-btn nb-btn-blue px-3 py-1.5 text-sm"
+          className="ui-btn ui-btn-blue px-3 py-1.5 text-sm"
         >
           + 新增建案
         </button>
@@ -197,24 +197,24 @@ function ProjectsAdmin() {
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[720px] text-sm">
           <thead>
-            <tr className="border-b-2 border-black text-left text-xs">
-              <th className="py-2 pr-3 font-extrabold">建案名稱</th>
-              <th className="py-2 pr-3 font-extrabold">試算表</th>
-              <th className="py-2 pr-3 font-extrabold">Drive 資料夾 ID(選填)</th>
-              <th className="py-2 pr-3 font-extrabold">狀態</th>
-              <th className="py-2 pr-3 font-extrabold">備註</th>
-              <th className="py-2 font-extrabold" />
+            <tr className="border-b border-[var(--ui-sep)] text-left text-xs">
+              <th className="py-2 pr-3 font-semibold">建案名稱</th>
+              <th className="py-2 pr-3 font-semibold">試算表</th>
+              <th className="py-2 pr-3 font-semibold">Drive 資料夾 ID(選填)</th>
+              <th className="py-2 pr-3 font-semibold">狀態</th>
+              <th className="py-2 pr-3 font-semibold">備註</th>
+              <th className="py-2 font-semibold" />
             </tr>
           </thead>
           <tbody>
             {drafts.map((p, i) => (
-              <tr key={i} className="border-b border-neutral-300 align-top">
+              <tr key={i} className="border-b border-[var(--ui-sep)] align-top">
                 <td className="py-2 pr-3">
                   <input
                     value={p.name}
                     onChange={(e) => update(i, { name: e.target.value })}
                     placeholder="例:富宇學森"
-                    className="nb-input w-32 px-2 py-1"
+                    className="ui-input w-32 px-2 py-1"
                   />
                 </td>
                 <td className="py-2 pr-3">
@@ -223,7 +223,7 @@ function ProjectsAdmin() {
                       href={spreadsheetUrl(parseSpreadsheetId(p.sheetId))}
                       target="_blank"
                       rel="noreferrer"
-                      className="nb-link text-xs"
+                      className="ui-link text-xs"
                     >
                       開啟試算表 ↗
                     </a>
@@ -232,7 +232,7 @@ function ProjectsAdmin() {
                       type="button"
                       disabled={creatingFor !== null}
                       onClick={() => void createSheetFor(i)}
-                      className="nb-btn nb-btn-green px-2 py-1 text-xs"
+                      className="ui-btn ui-btn-green px-2 py-1 text-xs"
                     >
                       {creatingFor === i ? '建立中…' : '建立試算表'}
                     </button>
@@ -241,7 +241,7 @@ function ProjectsAdmin() {
                     value={p.sheetId}
                     onChange={(e) => update(i, { sheetId: e.target.value })}
                     placeholder="或貼上既有試算表網址/ID"
-                    className="nb-input mt-1 block w-56 px-2 py-1 font-mono text-[11px]"
+                    className="ui-input mt-1 block w-56 px-2 py-1 font-mono text-[11px]"
                   />
                 </td>
                 <td className="py-2 pr-3">
@@ -250,7 +250,7 @@ function ProjectsAdmin() {
                       href={folderUrl(p.driveFolderId)}
                       target="_blank"
                       rel="noreferrer"
-                      className="nb-link text-xs"
+                      className="ui-link text-xs"
                     >
                       開啟資料夾 ↗
                     </a>
@@ -259,7 +259,7 @@ function ProjectsAdmin() {
                       type="button"
                       disabled={creatingFor !== null}
                       onClick={() => void createDriveFolderFor(i)}
-                      className="nb-btn nb-btn-green px-2 py-1 text-xs"
+                      className="ui-btn ui-btn-green px-2 py-1 text-xs"
                     >
                       建立資料夾
                     </button>
@@ -268,15 +268,15 @@ function ProjectsAdmin() {
                     value={p.driveFolderId}
                     onChange={(e) => update(i, { driveFolderId: e.target.value })}
                     placeholder="照片歸檔用(需由系統建立)"
-                    className="nb-input mt-1 block w-40 px-2 py-1 font-mono text-[11px]"
+                    className="ui-input mt-1 block w-40 px-2 py-1 font-mono text-[11px]"
                   />
                 </td>
                 <td className="py-2 pr-3">
                   <button
                     type="button"
                     onClick={() => update(i, { active: !p.active })}
-                    className={`nb-badge px-2.5 py-0.5 text-xs ${
-                      p.active ? 'bg-[var(--nb-green)]' : 'bg-neutral-200 text-neutral-500'
+                    className={`ui-badge px-2.5 py-0.5 text-xs ${
+                      p.active ? 'ui-badge-green' : ''
                     }`}
                   >
                     {p.active ? '啟用' : '停用'}
@@ -286,14 +286,14 @@ function ProjectsAdmin() {
                   <input
                     value={p.note}
                     onChange={(e) => update(i, { note: e.target.value })}
-                    className="nb-input w-28 px-2 py-1"
+                    className="ui-input w-28 px-2 py-1"
                   />
                 </td>
                 <td className="py-2 text-right">
                   <button
                     type="button"
                     onClick={() => removeRow(i)}
-                    className="text-xs font-medium text-neutral-500 underline decoration-2 underline-offset-2 hover:bg-[var(--nb-red-soft)] hover:text-black"
+                    className="cursor-pointer text-xs font-medium text-[var(--ui-red-strong)] hover:underline"
                     title="從清單移除(不會刪除試算表)"
                   >
                     移除
@@ -303,7 +303,7 @@ function ProjectsAdmin() {
             ))}
             {drafts.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-sm font-medium text-neutral-500">
+                <td colSpan={6} className="py-6 text-center text-sm font-medium text-[var(--ui-ink-2)]">
                   尚無建案,按「+ 新增建案」開始。
                 </td>
               </tr>
@@ -317,7 +317,7 @@ function ProjectsAdmin() {
           type="button"
           disabled={saving}
           onClick={() => void save()}
-          className="nb-btn nb-btn-primary px-4 py-2 text-sm"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {saving ? '儲存中…' : '儲存變更'}
         </button>
@@ -390,11 +390,11 @@ function UsersAdmin() {
   }
 
   return (
-    <section className="nb-card p-6">
+    <section className="ui-card p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-extrabold">使用者白名單</h2>
-          <p className="mt-1 text-sm text-neutral-600">
+          <h2 className="text-lg font-semibold">使用者白名單</h2>
+          <p className="mt-1 text-sm text-[var(--ui-ink-2)]">
             只有名單內的 Google 帳號能登入;admin 才能進入本頁。
             <b>另外記得把系統主檔與各建案試算表「共用」給這些帳號</b>(Google 端權限)。
           </p>
@@ -402,7 +402,7 @@ function UsersAdmin() {
         <button
           type="button"
           onClick={addRow}
-          className="nb-btn nb-btn-blue px-3 py-1.5 text-sm"
+          className="ui-btn ui-btn-blue px-3 py-1.5 text-sm"
         >
           + 新增使用者
         </button>
@@ -410,18 +410,18 @@ function UsersAdmin() {
 
       <div className="mt-4 space-y-2">
         {drafts.map((u, i) => (
-          <div key={i} className="nb-frame p-3">
+          <div key={i} className="ui-frame p-3">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 value={u.email}
                 onChange={(e) => update(i, { email: e.target.value })}
                 placeholder="user@gmail.com"
-                className="nb-input w-64 px-2 py-1.5 text-sm"
+                className="ui-input w-64 px-2 py-1.5 text-sm"
               />
               <select
                 value={u.role}
                 onChange={(e) => update(i, { role: e.target.value as AppUser['role'] })}
-                className="nb-select px-2 py-1.5 text-sm font-bold"
+                className="ui-select px-2 py-1.5 text-sm font-medium"
               >
                 <option value="user">user</option>
                 <option value="admin">admin</option>
@@ -430,25 +430,25 @@ function UsersAdmin() {
                 value={u.note}
                 onChange={(e) => update(i, { note: e.target.value })}
                 placeholder="備註"
-                className="nb-input w-40 px-2 py-1.5 text-sm"
+                className="ui-input w-40 px-2 py-1.5 text-sm"
               />
               <button
                 type="button"
                 onClick={() => removeRow(i)}
-                className="text-xs font-medium text-neutral-500 underline decoration-2 underline-offset-2 hover:bg-[var(--nb-red-soft)] hover:text-black"
+                className="cursor-pointer text-xs font-medium text-[var(--ui-red-strong)] hover:underline"
               >
                 移除
               </button>
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold">可用建案:</span>
+              <span className="text-[11px] font-medium">可用建案:</span>
               {u.role === 'admin' ? (
-                <span className="nb-badge bg-[var(--nb-purple)] px-2 py-0.5 text-[11px]">
+                <span className="ui-badge ui-badge-purple px-2 py-0.5 text-[11px]">
                   全部建案(管理者)
                 </span>
               ) : projectNames.length === 0 ? (
-                <span className="text-[11px] text-neutral-500">尚無建案</span>
+                <span className="text-[11px] text-[var(--ui-ink-2)]">尚無建案</span>
               ) : (
                 <>
                   {projectNames.map((name) => {
@@ -458,10 +458,10 @@ function UsersAdmin() {
                         key={name}
                         type="button"
                         onClick={() => toggleProject(i, name)}
-                        className={`nb-frame px-2 py-0.5 text-[11px] font-medium transition ${
+                        className={`ui-frame px-2 py-0.5 text-[11px] font-medium transition ${
                           selected
-                            ? 'bg-[var(--nb-yellow)] shadow-[2px_2px_0_0_#111]'
-                            : 'bg-white text-neutral-600 hover:bg-[var(--nb-bg)]'
+                            ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-strong)]'
+                            : 'bg-white text-[var(--ui-ink-2)] hover:bg-[var(--ui-fill-2)]'
                         }`}
                       >
                         {selected ? '✓ ' : ''}
@@ -470,7 +470,7 @@ function UsersAdmin() {
                     )
                   })}
                   {u.projects.length === 0 && (
-                    <span className="text-[11px] text-neutral-500">(未勾選 = 全部建案)</span>
+                    <span className="text-[11px] text-[var(--ui-ink-2)]">(未勾選 = 全部建案)</span>
                   )}
                 </>
               )}
@@ -484,7 +484,7 @@ function UsersAdmin() {
           type="button"
           disabled={saving}
           onClick={() => void save()}
-          className="nb-btn nb-btn-primary px-4 py-2 text-sm"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {saving ? '儲存中…' : '儲存變更'}
         </button>
@@ -565,9 +565,9 @@ function ImportAdmin() {
   }
 
   return (
-    <section className="nb-card p-6">
-      <h2 className="text-lg font-extrabold">匯入舊 Excel</h2>
-      <p className="mt-1 text-sm text-neutral-600">
+    <section className="ui-card p-4 sm:p-6">
+      <h2 className="text-lg font-semibold">匯入舊 Excel</h2>
+      <p className="mt-1 text-sm text-[var(--ui-ink-2)]">
         把舊系統匯出的 .xlsx(總表)一次性匯入建案的 Google
         Sheet。舊 9 欄格式會自動補上聯絡人/電話空欄;發票號碼已存在的列自動跳過。
       </p>
@@ -579,7 +579,7 @@ function ImportAdmin() {
             setProjectName(e.target.value)
             setPreview(null)
           }}
-          className="nb-select px-3 py-1.5 text-sm font-bold"
+          className="ui-select px-3 py-1.5 text-sm font-medium"
         >
           <option value="">選擇目標建案…</option>
           {projects.map((p) => (
@@ -592,7 +592,7 @@ function ImportAdmin() {
           type="button"
           disabled={!target || busy}
           onClick={() => inputRef.current?.click()}
-          className="nb-btn nb-btn-blue px-3 py-1.5 text-sm"
+          className="ui-btn ui-btn-blue px-3 py-1.5 text-sm"
         >
           {busy ? '處理中…' : '選擇 .xlsx 檔'}
         </button>
@@ -600,13 +600,13 @@ function ImportAdmin() {
       </div>
 
       {preview && (
-        <div className="nb-frame mt-4 bg-[var(--nb-bg)] p-4 text-sm text-neutral-800">
+        <div className="ui-frame mt-4 bg-[var(--ui-fill-2)] p-4 text-sm text-[var(--ui-ink)]">
           <p>
             <b>{preview.filename}</b>(讀取「{preview.sheetUsed}」
             {preview.wasLegacy9Col ? ',舊 9 欄格式' : ''}):共 {preview.rows.length} 列,
             將匯入 <b>{preview.newRows.length}</b> 列
             {preview.dupCount > 0 && (
-              <span className="font-bold text-amber-800">,跳過重複發票號 {preview.dupCount} 筆</span>
+              <span className="font-medium text-[var(--ui-amber-strong)]">,跳過重複發票號 {preview.dupCount} 筆</span>
             )}
             → 寫入「{target?.name}」
           </p>
@@ -615,14 +615,14 @@ function ImportAdmin() {
               type="button"
               disabled={busy || preview.newRows.length === 0}
               onClick={() => void doImport()}
-              className="nb-btn nb-btn-primary px-4 py-1.5 text-sm"
+              className="ui-btn ui-btn-primary px-4 py-1.5 text-sm"
             >
               確認匯入
             </button>
             <button
               type="button"
               onClick={() => setPreview(null)}
-              className="nb-btn px-4 py-1.5 text-sm"
+              className="ui-btn px-4 py-1.5 text-sm"
             >
               取消
             </button>
@@ -669,23 +669,23 @@ function SystemInfo() {
   }
 
   return (
-    <section className="nb-card p-6">
-      <h2 className="text-lg font-extrabold">系統主檔</h2>
+    <section className="ui-card p-4 sm:p-6">
+      <h2 className="text-lg font-semibold">系統主檔</h2>
       <dl className="mt-3 space-y-2 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <dt className="font-bold">目前使用:</dt>
+          <dt className="font-medium">目前使用:</dt>
           <dd>
             <a
               href={spreadsheetUrl(masterSheetId)}
               target="_blank"
               rel="noreferrer"
-              className="nb-link font-mono text-xs"
+              className="ui-link font-mono text-xs"
             >
               {masterSheetId || '(未設定)'}
             </a>
           </dd>
           {overridden && (
-            <span className="nb-badge bg-[var(--nb-amber)] px-2 py-0.5 text-[11px]">
+            <span className="ui-badge ui-badge-amber px-2 py-0.5 text-[11px]">
               此裝置覆寫中
             </span>
           )}
@@ -697,13 +697,13 @@ function SystemInfo() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="貼上新的系統主檔網址或 ID"
-          className="nb-input min-w-0 flex-1 px-3 py-1.5 font-mono text-xs"
+          className="ui-input min-w-0 flex-1 px-3 py-1.5 font-mono text-xs"
         />
         <button
           type="button"
           disabled={busy || !input.trim()}
           onClick={() => void doSwitch()}
-          className="nb-btn nb-btn-primary px-3 py-1.5 text-sm"
+          className="ui-btn ui-btn-primary px-3 py-1.5 text-sm"
         >
           {busy ? '處理中…' : '切換主檔'}
         </button>
@@ -712,7 +712,7 @@ function SystemInfo() {
             type="button"
             disabled={busy}
             onClick={() => void doReset()}
-            className="nb-btn px-3 py-1.5 text-sm"
+            className="ui-btn px-3 py-1.5 text-sm"
             title={`環境變數設定:${envId}`}
           >
             恢復環境變數設定
@@ -720,10 +720,10 @@ function SystemInfo() {
         )}
       </div>
 
-      <p className="mt-3 text-xs leading-5 text-neutral-500">
+      <p className="mt-3 text-xs leading-5 text-[var(--ui-ink-2)]">
         ⓘ 切換前會先驗證:讀得到該試算表、含「建案/使用者」分頁、且你的帳號在其白名單,否則不會切換。
         切換只影響<b>這台裝置</b>;要讓所有使用者一起切換,請同步更新部署環境變數{' '}
-        <code className="nb-frame bg-[var(--nb-bg)] px-1">VITE_MASTER_SHEET_ID</code>{' '}
+        <code className="rounded bg-[var(--ui-fill)] px-1 py-0.5">VITE_MASTER_SHEET_ID</code>{' '}
         並重新部署。個資提醒:試算表含身分證字號等資料,共用時請指定帳號,勿設成「知道連結者皆可檢視」。
       </p>
       <FlashNote flash={flash} />

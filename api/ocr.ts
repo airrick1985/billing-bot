@@ -9,9 +9,13 @@
  *      被打包成 ESM 後 dynamic require 會在冷啟動崩潰。
  *   2. 不從 ../src 匯入 — 跨出 api/ 目錄的相對匯入在 Vercel 上會讓函式
  *      冷啟動失敗(FUNCTION_INVOCATION_FAILED,任何請求都回 500)。
- *   所以下方的 INVOICE_FIELDS 是 src/lib/ocrSchema.ts 的伺服器端副本。
+ *   所以下方的 INVOICE_FIELDS / CLASSIFY_FIELDS 是 src/lib/ocrSchema.ts 的伺服器端副本。
  *   ★ 改欄位時兩邊都要改 ★ 前端(個人 Key 直連)仍以 ocrSchema.ts 的 zod
  *   定義為準,且會在 ocrProxy.ts 用它重新驗證本函式的回傳,欄位不同步會被擋下。
+ *
+ * 兩種工作(body.task):
+ *   extract(預設):一筆請款的所有照片 → 請款欄位,回傳 { invoice }
+ *   classify:單張照片 → 單據種類與配對用的關鍵資訊,回傳 { meta }
  *
  * Vercel 環境變數:
  *   GOOGLE_CLIENT_ID(或沿用 VITE_GOOGLE_CLIENT_ID)
@@ -33,7 +37,9 @@ type ApiResponse = {
 
 type ProviderId = 'google' | 'openai' | 'anthropic' | 'openrouter'
 type ProxyFile = { mediaType: string; data: string }
+type Task = 'extract' | 'classify'
 type ProxyBody = {
+  task: Task
   provider: ProviderId
   model: string
   specPrompt: string
@@ -125,35 +131,81 @@ const INVOICE_FIELDS: Record<string, FieldSpec> = {
   },
 }
 
-const FIELD_NAMES = Object.keys(INVOICE_FIELDS)
-
-/** 標準 JSON Schema:OpenAI strict 模式與 Claude tool 用 */
-const BASE_SCHEMA = {
-  type: 'object',
-  properties: Object.fromEntries(
-    Object.entries(INVOICE_FIELDS).map(([name, spec]) => [
-      name,
-      spec.enum
-        ? { type: spec.type, enum: spec.enum, description: spec.description }
-        : { type: spec.type, description: spec.description },
-    ]),
-  ),
-  required: FIELD_NAMES,
-  additionalProperties: false,
+/** 單張照片分類用的欄位(對應 src/lib/ocrSchema.ts 的 photoMetaSchema) */
+const CLASSIFY_FIELDS: Record<string, FieldSpec> = {
+  doc_kind: {
+    type: 'string',
+    enum: ['invoice', 'quote', 'referral', 'other'],
+    description:
+      '單據種類。invoice:統一發票(三聯式、二聯式、電子發票證明聯、收銀機發票);quote:報價單、請款單、估價單、對帳單、簽收單、合約等廠商出具的請款佐證;referral:介紹費申請單(付給個人的介紹費,有介紹人、身分證字號、代扣稅額等欄位);other:以上皆非(施工照片、存摺封面、名片、無關圖片)。同一份檔案同時有發票與其他單據時填 invoice',
+  },
+  vendor_name: {
+    type: 'string',
+    description:
+      '開立這份單據、向建案請款的廠商(賣方)完整名稱;介紹費申請單填介紹人(領款人)姓名。發票上的「買受人」是付款的建設公司,不是廠商,不要填。看不出來留空字串',
+  },
+  vendor_tax_id: {
+    type: 'string',
+    description: '該廠商(賣方)的統一編號 8 碼數字;看不到、或只看得到買受人統編時留空字串',
+  },
+  invoice_no: {
+    type: 'string',
+    description: '統一發票號碼(2 英文字母 + 8 數字,不含連字號);不是發票或看不到時留空字串',
+  },
+  amount: {
+    type: 'integer',
+    description: '這份單據的總金額(含稅),純整數、無千分位;看不出來填 0',
+  },
+  doc_date: {
+    type: 'string',
+    description: '單據日期,格式 YYYY/MM/DD,民國年轉西元;看不出來留空字串',
+  },
 }
 
-/** Gemini 的 Schema 是 OpenAPI 子集:型別名稱大寫,且不吃 additionalProperties */
-const GEMINI_SCHEMA = {
-  type: 'OBJECT',
-  properties: Object.fromEntries(
-    Object.entries(INVOICE_FIELDS).map(([name, spec]) => [
-      name,
-      spec.enum
-        ? { type: spec.type.toUpperCase(), enum: spec.enum, description: spec.description }
-        : { type: spec.type.toUpperCase(), description: spec.description },
-    ]),
-  ),
-  required: FIELD_NAMES,
+type TaskSchema = {
+  /** 結構化輸出 / 工具的名稱 */
+  name: string
+  toolDescription: string
+  /** 標準 JSON Schema:OpenAI strict 模式與 Claude tool 用 */
+  base: Record<string, unknown>
+  /** Gemini 的 Schema 是 OpenAPI 子集:型別名稱大寫,且不吃 additionalProperties */
+  gemini: Record<string, unknown>
+}
+
+function buildSchema(
+  name: string,
+  toolDescription: string,
+  fields: Record<string, FieldSpec>,
+): TaskSchema {
+  const names = Object.keys(fields)
+  const props = (upper: boolean) =>
+    Object.fromEntries(
+      Object.entries(fields).map(([field, spec]) => {
+        const type = upper ? spec.type.toUpperCase() : spec.type
+        return [
+          field,
+          spec.enum
+            ? { type, enum: spec.enum, description: spec.description }
+            : { type, description: spec.description },
+        ]
+      }),
+    )
+  return {
+    name,
+    toolDescription,
+    base: {
+      type: 'object',
+      properties: props(false),
+      required: names,
+      additionalProperties: false,
+    },
+    gemini: { type: 'OBJECT', properties: props(true), required: names },
+  }
+}
+
+const SCHEMAS: Record<Task, TaskSchema> = {
+  extract: buildSchema('extract_invoice', '輸出從單據抽取到的請款欄位', INVOICE_FIELDS),
+  classify: buildSchema('classify_document', '輸出單據種類與配對用的關鍵資訊', CLASSIFY_FIELDS),
 }
 
 /* ---------- 共用工具 ---------- */
@@ -217,7 +269,7 @@ async function callGoogle(body: ProxyBody): Promise<unknown> {
         contents: [{ role: 'user', parts }],
         generationConfig: {
           responseMimeType: 'application/json',
-          responseSchema: GEMINI_SCHEMA,
+          responseSchema: SCHEMAS[body.task].gemini,
         },
       }),
     },
@@ -270,7 +322,11 @@ async function callOpenAiCompatible(
       ],
       response_format: {
         type: 'json_schema',
-        json_schema: { name: 'invoice', strict: true, schema: BASE_SCHEMA },
+        json_schema: {
+          name: SCHEMAS[body.task].name,
+          strict: true,
+          schema: SCHEMAS[body.task].base,
+        },
       },
     }),
   })
@@ -303,7 +359,8 @@ async function callAnthropic(body: ProxyBody): Promise<unknown> {
     }
   }
 
-  // Claude 以工具呼叫取得結構化輸出:強制使用 extract_invoice,回傳即為 schema 物件
+  // Claude 以工具呼叫取得結構化輸出:強制使用指定工具,回傳即為 schema 物件
+  const schema = SCHEMAS[body.task]
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -317,12 +374,12 @@ async function callAnthropic(body: ProxyBody): Promise<unknown> {
       system: body.specPrompt,
       tools: [
         {
-          name: 'extract_invoice',
-          description: '輸出從單據抽取到的請款欄位',
-          input_schema: BASE_SCHEMA,
+          name: schema.name,
+          description: schema.toolDescription,
+          input_schema: schema.base,
         },
       ],
-      tool_choice: { type: 'tool', name: 'extract_invoice' },
+      tool_choice: { type: 'tool', name: schema.name },
       messages: [{ role: 'user', content }],
     }),
   })
@@ -381,6 +438,8 @@ function parseBody(body: unknown): ProxyBody {
     }
   }
   return {
+    // 舊版前端不帶 task,一律視為抽取
+    task: b.task === 'classify' ? 'classify' : 'extract',
     provider: b.provider,
     model: String(b.model),
     specPrompt: String(b.specPrompt ?? ''),
@@ -414,8 +473,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   }
 
   try {
-    const invoice = await runProvider(body)
-    res.status(200).json({ invoice })
+    const output = await runProvider(body)
+    res.status(200).json(body.task === 'classify' ? { meta: output } : { invoice: output })
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : 'OCR 執行失敗' })
   }

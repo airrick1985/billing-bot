@@ -7,17 +7,17 @@ export default function LoginGate() {
   const { status } = useAuth()
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="nb-card w-full max-w-md p-8">
+    <div className="flex min-h-svh items-center justify-center px-4 py-8">
+      <div className="ui-card ui-anim-pop w-full max-w-md px-6 py-8 sm:px-8">
         <div className="flex flex-col items-center text-center">
           <img
             src={botPhoto}
-            alt="請款機器人"
-            className="nb-frame h-28 w-28 bg-[var(--nb-yellow)] object-cover shadow-[4px_4px_0_0_#111]"
+            alt=""
+            className="h-24 w-24 rounded-[22px] border border-[var(--ui-sep)] bg-[#ffe9a8] object-cover shadow-md"
           />
-          <h1 className="mt-4 text-xl font-extrabold tracking-tight">廠商請款助理</h1>
-          <p className="text-xs font-medium text-neutral-500">
-            AI 辨識・自動彙整到 Google Sheet
+          <h1 className="mt-4 text-[22px] font-semibold tracking-tight">廠商請款助理</h1>
+          <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
+            拍照 → AI 辨識 → 下載請款表
           </p>
         </div>
 
@@ -37,9 +37,7 @@ function ErrorNote() {
   const { error } = useAuth()
   if (!error) return null
   return (
-    <p className="nb-frame mt-3 bg-[var(--nb-red-soft)] p-3 text-sm font-medium">
-      ⚠ {error}
-    </p>
+    <p className="ui-note ui-note-red mt-3 break-words px-3 py-2.5 text-[13px]">{error}</p>
   )
 }
 
@@ -49,10 +47,10 @@ function ClientIdSetup() {
 
   return (
     <div>
-      <h2 className="text-base font-extrabold">初次設定:Google Client ID</h2>
-      <p className="mt-2 text-sm leading-6 text-neutral-700">
+      <h2 className="text-[17px] font-semibold">初次設定:Google Client ID</h2>
+      <p className="mt-2 text-sm leading-6 text-[var(--ui-ink-2)]">
         本系統透過你的 Google 帳號存取 Google Sheet。請依照專案內的{' '}
-        <code className="nb-frame bg-[var(--nb-bg)] px-1 text-xs">SETUP.md</code>{' '}
+        <code className="rounded bg-[var(--ui-fill)] px-1 py-0.5 text-xs">SETUP.md</code>{' '}
         建立 Google Cloud OAuth Client ID 後,貼在下方。
       </p>
       <input
@@ -60,13 +58,13 @@ function ClientIdSetup() {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="xxxxxxxx.apps.googleusercontent.com"
-        className="nb-input mt-4 w-full px-3 py-2 font-mono text-xs"
+        className="ui-input mt-4 w-full px-3 py-2 font-mono text-xs"
       />
       <button
         type="button"
         disabled={!value.trim().endsWith('.apps.googleusercontent.com')}
         onClick={() => setupClientId(value)}
-        className="nb-btn nb-btn-primary mt-4 w-full px-4 py-2 text-sm"
+        className="ui-btn ui-btn-primary ui-btn-lg mt-4 w-full"
       >
         儲存並繼續
       </button>
@@ -79,14 +77,14 @@ function SignInPanel() {
   const { signIn } = useAuth()
   return (
     <div>
-      <h2 className="text-base font-extrabold">登入</h2>
-      <p className="mt-2 text-sm text-neutral-700">
+      <h2 className="text-[17px] font-semibold">登入</h2>
+      <p className="mt-2 text-sm text-[var(--ui-ink-2)]">
         使用公司 Google 帳號登入。資料直接存取你的 Google Sheet,不經過第三方伺服器。
       </p>
       <button
         type="button"
         onClick={() => void signIn()}
-        className="nb-btn mt-4 w-full px-4 py-2.5 text-sm"
+        className="ui-btn ui-btn-lg mt-4 w-full"
       >
         <GoogleIcon />
         使用 Google 帳號登入
@@ -99,8 +97,8 @@ function SignInPanel() {
 function BusyPanel() {
   return (
     <div className="py-6 text-center">
-      <div className="nb-frame mx-auto h-8 w-8 animate-spin border-t-[var(--nb-yellow)]" />
-      <p className="mt-3 text-sm font-bold">處理中…</p>
+      <span className="ui-spinner" style={{ width: 28, height: 28 }} />
+      <p className="mt-3 text-sm font-medium text-[var(--ui-ink-2)]">處理中…</p>
     </div>
   )
 }
@@ -111,8 +109,8 @@ function MasterSetup() {
 
   return (
     <div>
-      <h2 className="text-base font-extrabold">設定系統主檔</h2>
-      <p className="mt-2 text-sm leading-6 text-neutral-700">
+      <h2 className="text-[17px] font-semibold">設定系統主檔</h2>
+      <p className="mt-2 text-sm leading-6 text-[var(--ui-ink-2)]">
         已登入 <b>{user?.email}</b>。系統主檔是一份 Google
         Sheet,存放建案清單與使用者白名單。這台裝置尚未設定,請選擇:
       </p>
@@ -120,26 +118,26 @@ function MasterSetup() {
       <button
         type="button"
         onClick={() => void createNewMaster()}
-        className="nb-btn nb-btn-primary mt-4 w-full px-4 py-2 text-sm"
+        className="ui-btn ui-btn-primary ui-btn-lg mt-4 w-full"
       >
         建立新的系統主檔(第一次使用)
       </button>
 
-      <div className="mt-4 border-t-2 border-black pt-4">
-        <p className="text-xs font-bold">或貼上既有系統主檔的網址 / ID:</p>
+      <div className="mt-4 border-t border-[var(--ui-sep)] pt-4">
+        <p className="text-xs font-medium text-[var(--ui-ink-2)]">或貼上既有系統主檔的網址 / ID:</p>
         <div className="mt-2 flex gap-2">
           <input
             type="text"
             value={existing}
             onChange={(e) => setExisting(e.target.value)}
             placeholder="https://docs.google.com/spreadsheets/d/…"
-            className="nb-input min-w-0 flex-1 px-3 py-2 font-mono text-xs"
+            className="ui-input min-w-0 flex-1 px-3 py-2 font-mono text-xs"
           />
           <button
             type="button"
             disabled={!existing.trim()}
             onClick={() => void linkExistingMaster(existing)}
-            className="nb-btn nb-btn-blue px-3 py-2 text-sm"
+            className="ui-btn ui-btn-blue px-3 py-2 text-sm"
           >
             連結
           </button>
@@ -149,7 +147,7 @@ function MasterSetup() {
       <button
         type="button"
         onClick={signOut}
-        className="nb-link mt-4 text-xs"
+        className="ui-link mt-4 text-xs"
       >
         改用其他帳號登入
       </button>
@@ -162,8 +160,8 @@ function UnauthorizedPanel() {
   const { user, signOut, refreshMaster } = useAuth()
   return (
     <div>
-      <h2 className="text-base font-extrabold">尚未開通權限</h2>
-      <p className="mt-2 text-sm leading-6 text-neutral-700">
+      <h2 className="text-[17px] font-semibold">尚未開通權限</h2>
+      <p className="mt-2 text-sm leading-6 text-[var(--ui-ink-2)]">
         <b>{user?.email}</b> 不在系統白名單中。請聯絡管理者將此 email
         加入「系統主檔 → 使用者」分頁後,再按重新檢查。
       </p>
@@ -171,14 +169,14 @@ function UnauthorizedPanel() {
         <button
           type="button"
           onClick={() => void refreshMaster()}
-          className="nb-btn nb-btn-primary flex-1 px-4 py-2 text-sm"
+          className="ui-btn ui-btn-primary flex-1 px-4 py-2 text-sm"
         >
           重新檢查
         </button>
         <button
           type="button"
           onClick={signOut}
-          className="nb-btn px-4 py-2 text-sm"
+          className="ui-btn px-4 py-2 text-sm"
         >
           登出
         </button>

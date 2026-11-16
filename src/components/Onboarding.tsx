@@ -1,62 +1,59 @@
 import { useCallback, useEffect, useState } from 'react'
 import botPhoto from '../assets/bot-photo.png'
+import Icon, { type IconName } from './Icon'
 
-const STORAGE_KEY = 'billing-bot:onboarded:v1'
+// v2:流程改版(拍照即可、AI 自動分組),看過舊版教學的人也再看一次
+const STORAGE_KEY = 'billing-bot:onboarded:v2'
 
 type TourStep = {
   title: string
   body: React.ReactNode
-  emoji: string
+  icon: IconName | 'bot'
+  tint: string
 }
 
 const STEPS: TourStep[] = [
   {
-    emoji: '👋',
-    title: '歡迎使用 廠商請款助理',
+    icon: 'bot',
+    tint: '',
+    title: '歡迎使用廠商請款助理',
     body: (
       <>
-        <img
-          src={botPhoto}
-          alt="請款機器人"
-          className="nb-frame mx-auto mb-3 h-32 w-32 bg-[var(--nb-yellow)] object-cover shadow-[4px_4px_0_0_#111]"
-        />
-        把廠商請款的<b>發票、請款單、介紹費申請單照片</b>丟進來,AI
-        幫你辨識、校對,直接寫入建案的 Google Sheet 並自動歸檔照片。
-        流程只有 <b>2 個步驟</b>,第一次大約 2 分鐘熟悉。
+        把廠商請款的單據拍進來,AI 幫你讀出內容、寫進建案的 Google Sheet,
+        最後下載這個月的請款表。整個流程只有 <b>3 步</b>。
       </>
     ),
   },
   {
-    emoji: '📁',
-    title: '① 建立請款批次',
+    icon: 'camera',
+    tint: 'bg-[var(--ui-accent)]',
+    title: '① 選建案和月份,然後拍照',
     body: (
       <>
-        先在右上角<b>切換建案</b>,選擇<b>請款月份</b>,然後從該建案總表的
-        <b>歷史廠商</b>挑選(可搜尋)或新增廠商,再為每個廠商上傳本月的請款照片
-        (種類判錯可手動改)。備妥後按右下角「下一步」。
+        發票、報價單、請款單、介紹費申請單<b>全部混在一起拍就好</b>,
+        不用分類、不用標註哪張是什麼,也不用先建廠商。電腦上可以直接把照片或 PDF 拖進來。
       </>
     ),
   },
   {
-    emoji: '✨',
-    title: '② 辨識、校對、寫入',
+    icon: 'sparkles',
+    tint: 'bg-[var(--ui-purple)]',
+    title: '② AI 整理,你只要確認',
     body: (
       <>
-        點「開始辨識」後會並行跑 OCR,結果可<b>直接在畫面上編輯</b>。
-        異常欄位(金額對不上、重複發票號等)會以紅底提示,修好按「寫入 Google
-        Sheet」即存入總表與月份分頁(自動跨月查重),照片同時歸檔到雲端硬碟。
+        AI 會看懂每張照片,把同一家廠商的發票和佐證配成一筆請款。
+        沒問題的收成一行;<b>需要你看的會自動展開、標成橘色</b>,對照照片改一下就好。
       </>
     ),
   },
   {
-    emoji: '🛠️',
-    title: '管理者專區',
+    icon: 'download',
+    tint: 'bg-[var(--ui-green)]',
+    title: '③ 寫入後下載請款表',
     body: (
       <>
-        <b>建案清單、Google Sheet、使用者白名單、AI 模型與 SPEC Prompt</b>
-        都集中在右上角「管理後台」,由管理者維護;一般使用者登入即用,不需任何設定。
-        <br />
-        <span className="mt-2 block text-neutral-500">準備好了嗎?按「開始使用」進入第一步。</span>
+        按「確認並寫入」,資料存進總表與月份分頁(自動檢查重複發票),照片歸檔到雲端硬碟。
+        接著一鍵下載<b>本期請款表</b>就完成了。
       </>
     ),
   },
@@ -99,84 +96,89 @@ export default function Onboarding() {
   const isLast = index === STEPS.length - 1
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div
-        className="absolute inset-0 bg-black/50"
+        className="ui-anim-fade absolute inset-0 bg-black/30 backdrop-blur-sm"
         onClick={finish}
         aria-hidden
       />
-      <div className="nb-card relative w-full max-w-md p-6 shadow-[8px_8px_0_0_#111]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="使用教學"
+        className="ui-dialog pb-safe relative w-full max-w-md px-6 pt-8 sm:pb-6"
+      >
         <button
           type="button"
           onClick={finish}
-          className="nb-btn absolute right-3 top-3 h-8 w-8 p-0 text-sm"
+          className="ui-btn ui-btn-ghost absolute right-3 top-3 h-8 w-8 rounded-full p-0 text-[var(--ui-ink-2)]"
           aria-label="關閉教學"
         >
-          ✕
+          <Icon name="xmark" size={16} />
         </button>
 
-        <div className="flex items-start gap-3">
-          <div className="nb-frame grid h-11 w-11 shrink-0 place-items-center bg-[var(--nb-blue-soft)] text-2xl">
-            {step.emoji}
-          </div>
-          <div className="min-w-0 pt-1">
-            <h3 className="text-base font-extrabold">{step.title}</h3>
-          </div>
+        <div className="flex flex-col items-center text-center">
+          {step.icon === 'bot' ? (
+            <img
+              src={botPhoto}
+              alt=""
+              className="h-24 w-24 rounded-[22px] border border-[var(--ui-sep)] bg-[#ffe9a8] object-cover shadow-md"
+            />
+          ) : (
+            <span
+              className={`grid h-20 w-20 place-items-center rounded-[20px] text-white shadow-md ${step.tint}`}
+            >
+              <Icon name={step.icon} size={40} strokeWidth={1.5} />
+            </span>
+          )}
+          <h3 className="mt-5 text-[20px] font-semibold tracking-tight">{step.title}</h3>
+          <p className="mt-2 min-h-[5.5rem] text-[15px] leading-relaxed text-[var(--ui-ink-2)]">
+            {step.body}
+          </p>
         </div>
 
-        <div className="mt-3 text-sm leading-relaxed text-neutral-800">{step.body}</div>
-
-        <div className="mt-6 flex items-center justify-between">
-          <div className="flex gap-1.5">
-            {STEPS.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setIndex(i)}
-                className={`h-2.5 border-2 border-black transition-all ${
-                  i === index ? 'w-7 bg-[var(--nb-yellow)]' : 'w-2.5 bg-white hover:bg-neutral-200'
-                }`}
-                aria-label={`第 ${i + 1} 步`}
-              />
-            ))}
-          </div>
-          <div className="flex gap-2">
-            {index > 0 && (
-              <button
-                type="button"
-                onClick={() => setIndex(index - 1)}
-                className="nb-btn px-3 py-1.5 text-sm"
-              >
-                上一步
-              </button>
-            )}
-            {!isLast ? (
-              <button
-                type="button"
-                onClick={() => setIndex(index + 1)}
-                className="nb-btn nb-btn-primary px-4 py-1.5 text-sm"
-              >
-                下一步
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={finish}
-                className="nb-btn nb-btn-green px-4 py-1.5 text-sm"
-              >
-                開始使用
-              </button>
-            )}
-          </div>
+        <div className="mt-4 flex justify-center gap-1.5">
+          {STEPS.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setIndex(i)}
+              className={`h-2 cursor-pointer rounded-full transition-all ${
+                i === index ? 'w-5 bg-[var(--ui-accent)]' : 'w-2 bg-[var(--ui-fill)] hover:bg-[var(--ui-ink-3)]'
+              }`}
+              aria-label={`第 ${i + 1} 頁`}
+            />
+          ))}
         </div>
 
-        <button
-          type="button"
-          onClick={finish}
-          className="mt-4 w-full text-center text-xs font-medium text-neutral-500 underline decoration-2 underline-offset-2 hover:text-black"
-        >
-          略過教學
-        </button>
+        <div className="mt-5 flex gap-2">
+          {index > 0 && (
+            <button
+              type="button"
+              onClick={() => setIndex(index - 1)}
+              className="ui-btn ui-btn-lg flex-1"
+            >
+              上一步
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={isLast ? finish : () => setIndex(index + 1)}
+            className="ui-btn ui-btn-primary ui-btn-lg flex-1"
+          >
+            {isLast ? '開始使用' : '下一步'}
+          </button>
+        </div>
+
+        {!isLast && (
+          <button
+            type="button"
+            onClick={finish}
+            className="ui-link mx-auto mt-3 block cursor-pointer text-[13px]"
+          >
+            略過教學
+          </button>
+        )}
       </div>
     </div>
   )

@@ -58,3 +58,35 @@ export const invoiceSchema = z.object({
 })
 
 export type Invoice = z.infer<typeof invoiceSchema>
+
+/**
+ * 單張照片的分類結果(分組用)。
+ * ★ 與 api/ocr.ts 的 CLASSIFY_FIELDS 是同一份定義的兩個副本,改欄位時兩邊都要改 ★
+ */
+export const photoMetaSchema = z.object({
+  doc_kind: z
+    .enum(['invoice', 'quote', 'referral', 'other'])
+    .describe(
+      '單據種類。invoice:統一發票(三聯式、二聯式、電子發票證明聯、收銀機發票);quote:報價單、請款單、估價單、對帳單、簽收單、合約等廠商出具的請款佐證;referral:介紹費申請單(付給個人的介紹費,有介紹人、身分證字號、代扣稅額等欄位);other:以上皆非(施工照片、存摺封面、名片、無關圖片)。同一份檔案同時有發票與其他單據時填 invoice',
+    ),
+  vendor_name: z
+    .string()
+    .describe(
+      '開立這份單據、向建案請款的廠商(賣方)完整名稱;介紹費申請單填介紹人(領款人)姓名。發票上的「買受人」是付款的建設公司,不是廠商,不要填。看不出來留空字串',
+    ),
+  vendor_tax_id: z
+    .string()
+    .describe('該廠商(賣方)的統一編號 8 碼數字;看不到、或只看得到買受人統編時留空字串'),
+  invoice_no: z
+    .string()
+    .describe('統一發票號碼(2 英文字母 + 8 數字,不含連字號);不是發票或看不到時留空字串'),
+  amount: z
+    .number()
+    .int()
+    .describe('這份單據的總金額(含稅),純整數、無千分位;看不出來填 0'),
+  doc_date: z
+    .string()
+    .describe('單據日期,格式 YYYY/MM/DD,民國年轉西元;看不出來留空字串'),
+})
+
+export type RawPhotoMeta = z.infer<typeof photoMetaSchema>

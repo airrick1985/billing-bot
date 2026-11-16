@@ -1,20 +1,26 @@
 import { useState } from 'react'
-import Stepper from './components/Stepper'
-import Onboarding, { resetOnboarding } from './components/Onboarding'
-import ApiKeyBar from './components/ApiKeyBar'
+import Icon from './components/Icon'
 import LoginGate from './components/LoginGate'
-import ProjectSwitcher from './components/ProjectSwitcher'
-import ProjectLinks from './components/ProjectLinks'
-import BatchPage from './pages/BatchPage'
-import ResultsPage from './pages/ResultsPage'
-import AdminPage from './pages/AdminPage'
+import Menu, { type MenuItem } from './components/Menu'
+import Onboarding, { resetOnboarding } from './components/Onboarding'
+import StepBar from './components/flow/StepBar'
 import { AuthProvider, useAuth } from './hooks/useAuth'
-import type { OcrResult } from './lib/runOcr'
-import type { ParsedUpload } from './lib/upload'
+import { useBillingFlow, type Stage } from './hooks/useBillingFlow'
+import { useSettings } from './hooks/useSettings'
+import { folderUrl } from './lib/google/drive'
+import { parseSpreadsheetId, spreadsheetUrl } from './lib/google/sheets'
+import AdminPage from './pages/AdminPage'
+import FlowPage from './pages/FlowPage'
 import botPhoto from './assets/bot-photo.png'
 
-type Step = 1 | 2
-type View = 'wizard' | 'admin'
+type View = 'flow' | 'admin'
+
+const STEP_OF: Record<Stage, 1 | 2 | 3> = {
+  capture: 1,
+  processing: 2,
+  review: 2,
+  done: 3,
+}
 
 function App() {
   return (
@@ -25,138 +31,145 @@ function App() {
 }
 
 function AppShell() {
-  const { status, user, role, signOut } = useAuth()
-  const [step, setStep] = useState<Step>(1)
-  const [view, setView] = useState<View>('wizard')
-  const [parsed, setParsed] = useState<ParsedUpload | null>(null)
-  const [results, setResults] = useState<OcrResult[]>([])
+  const { status } = useAuth()
+  // 登入後才掛載工作區:流程狀態(照片、辨識結果)跟著登入階段走,登出即清空
+  return status === 'ready' ? <Workspace /> : <LoginGate />
+}
+
+function Workspace() {
+  const { user, role, signOut, activeProject, ocrConfig, updateProjectDriveFolder } = useAuth()
+  const { settings, updateProvider } = useSettings()
+  const flow = useBillingFlow({
+    activeProject,
+    settings,
+    ocrConfig,
+    user,
+    updateProjectDriveFolder,
+  })
+  const [view, setView] = useState<View>('flow')
   const [tourKey, setTourKey] = useState(0)
 
-  if (status !== 'ready') {
-    return <LoginGate />
-  }
+  const sheetId = activeProject ? parseSpreadsheetId(activeProject.sheetId) : ''
+  const folderId = activeProject?.driveFolderId.trim() ?? ''
 
-  const replayTour = () => {
-    resetOnboarding()
-    setTourKey((k) => k + 1)
-  }
-
-  const readyVendors = parsed?.vendors.filter((v) => v.files.length > 0).length ?? 0
-  const canProceed = readyVendors > 0
+  const menuItems: MenuItem[] = [
+    {
+      label: '請款總表',
+      icon: 'table',
+      href: sheetId ? spreadsheetUrl(sheetId) : undefined,
+      disabled: !sheetId,
+      hint: sheetId ? undefined : '未設定',
+    },
+    {
+      label: '照片資料夾',
+      icon: 'folder',
+      href: folderId ? folderUrl(folderId) : undefined,
+      disabled: !folderId,
+      hint: folderId ? undefined : '首次寫入後建立',
+    },
+    'separator',
+    ...(role === 'admin'
+      ? ([
+          {
+            label: view === 'admin' ? '回到請款流程' : '管理後台',
+            icon: 'gear',
+            onSelect: () => setView((v) => (v === 'admin' ? 'flow' : 'admin')),
+          },
+        ] satisfies MenuItem[])
+      : []),
+    {
+      label: '使用教學',
+      icon: 'help',
+      onSelect: () => {
+        resetOnboarding()
+        setTourKey((k) => k + 1)
+      },
+    },
+    'separator',
+    { label: '登出', icon: 'logout', onSelect: signOut },
+  ]
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-svh">
       <Onboarding key={tourKey} />
-      <header className="border-b-2 border-black bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <img
-              src={botPhoto}
-              alt="請款機器人"
-              className="nb-frame h-10 w-10 bg-[var(--nb-yellow)] object-cover"
-            />
-            <div>
-              <h1 className="text-lg font-extrabold tracking-tight">廠商請款助理</h1>
-              <p className="text-xs font-medium text-neutral-500">
-                AI 辨識・自動彙整到 Google Sheet
-              </p>
-            </div>
+
+      <header className="ui-toolbar sticky top-0 z-30 border-b border-[var(--ui-sep)]">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+          <img
+            src={botPhoto}
+            alt=""
+            className="h-8 w-8 shrink-0 rounded-[9px] border border-[var(--ui-sep)] bg-[#ffe9a8] object-cover"
+          />
+          <h1 className="shrink-0 text-[15px] font-semibold tracking-tight">
+            {view === 'admin' ? '管理後台' : '廠商請款助理'}
+          </h1>
+
+          <div className="hidden flex-1 justify-center md:flex">
+            {view === 'flow' && <StepBar current={STEP_OF[flow.stage]} />}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <ProjectSwitcher />
-            <ProjectLinks />
-            {role === 'admin' && (
-              <button
-                type="button"
-                onClick={() => setView((v) => (v === 'admin' ? 'wizard' : 'admin'))}
-                className={`nb-btn px-3 py-1.5 text-sm ${
-                  view === 'admin' ? 'nb-btn-dark' : 'nb-btn-pink'
-                }`}
-              >
-                {view === 'admin' ? '← 回請款流程' : '管理後台'}
-              </button>
-            )}
+          <div className="flex-1 md:hidden" />
+
+          {view === 'admin' ? (
             <button
               type="button"
-              onClick={replayTour}
-              className="nb-link text-sm"
+              onClick={() => setView('flow')}
+              className="ui-btn ui-btn-primary px-3.5 py-1.5 text-[14px]"
             >
-              教學
+              完成
             </button>
-            <div className="flex items-center gap-2 border-l-2 border-black pl-3">
-              {user?.picture ? (
+          ) : (
+            sheetId && (
+              <a
+                href={spreadsheetUrl(sheetId)}
+                target="_blank"
+                rel="noreferrer"
+                title={`開啟「${activeProject?.name}」的請款總表(Google Sheet)`}
+                className="ui-btn ui-btn-ghost hidden px-2.5 py-1.5 text-[13px] text-[var(--ui-ink-2)] sm:inline-flex"
+              >
+                <Icon name="table" size={16} />
+                總表
+              </a>
+            )
+          )}
+
+          <Menu
+            label="帳號與更多功能"
+            triggerClassName="ui-focusable grid h-9 w-9 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full border border-[var(--ui-sep)] bg-[var(--ui-accent)] text-[13px] font-semibold text-white transition hover:brightness-95"
+            trigger={
+              user?.picture ? (
                 <img
                   src={user.picture}
                   alt=""
                   referrerPolicy="no-referrer"
-                  className="nb-frame h-7 w-7"
+                  className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="nb-frame grid h-7 w-7 place-items-center bg-[var(--nb-blue)] text-xs font-bold">
-                  {user?.name?.slice(0, 1) ?? '?'}
-                </div>
-              )}
-              <div className="hidden sm:block">
-                <p className="max-w-32 truncate text-xs font-bold">
-                  {user?.name}
-                </p>
-                <button
-                  type="button"
-                  onClick={signOut}
-                  className="text-[11px] font-medium text-neutral-500 underline decoration-2 underline-offset-2 hover:bg-[var(--nb-yellow)] hover:text-black"
-                >
-                  登出
-                </button>
-              </div>
-            </div>
-          </div>
+                (user?.name?.slice(0, 1) ?? '?')
+              )
+            }
+            header={
+              <>
+                <p className="truncate text-[14px] font-semibold">{user?.name}</p>
+                <p className="truncate text-[12px] text-[var(--ui-ink-2)]">{user?.email}</p>
+              </>
+            }
+            items={menuItems}
+          />
         </div>
+
+        {/* 手機:流程指示放在工具列下方一列 */}
+        {view === 'flow' && (
+          <div className="flex justify-center border-t border-[var(--ui-sep)] px-4 py-2 md:hidden">
+            <StepBar current={STEP_OF[flow.stage]} />
+          </div>
+        )}
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:py-8">
         {view === 'admin' ? (
           <AdminPage />
         ) : (
-          <>
-            <ApiKeyBar />
-            <Stepper currentStep={step} onStepClick={setStep} />
-
-            <div>
-              {step === 1 && <BatchPage parsed={parsed} setParsed={setParsed} />}
-              {step === 2 && (
-                <ResultsPage parsed={parsed} results={results} setResults={setResults} />
-              )}
-            </div>
-
-            <div className="flex items-center justify-between">
-              {step === 2 ? (
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="nb-btn px-4 py-2 text-sm"
-                >
-                  ← 回上一步調整批次
-                </button>
-              ) : (
-                <span />
-              )}
-              {step === 1 && (
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  disabled={!canProceed}
-                  title={
-                    canProceed
-                      ? `${readyVendors} 筆廠商已備妥照片`
-                      : '請先加入廠商並上傳照片'
-                  }
-                  className="nb-btn nb-btn-primary px-5 py-2.5 text-sm"
-                >
-                  下一步:辨識與校對({readyVendors} 筆)→
-                </button>
-              )}
-            </div>
-          </>
+          <FlowPage flow={flow} settings={settings} onUpdateProvider={updateProvider} />
         )}
       </main>
     </div>

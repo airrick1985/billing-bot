@@ -14,7 +14,21 @@ const JPEG_QUALITY = 0.82
 /** 已經夠小的 JPEG 不重壓,避免畫質無謂折損 */
 const SKIP_BELOW_BYTES = 1_000_000
 
-export async function compressImage(input: File): Promise<File> {
+/**
+ * 同一張照片會被送兩次(先分類、再抽取),壓縮結果以 File 物件為鍵共用,
+ * 第二次直接拿現成的。WeakMap 讓照片被移除後壓縮檔跟著被回收。
+ */
+const cache = new WeakMap<File, Promise<File>>()
+
+export function compressImage(input: File): Promise<File> {
+  const hit = cache.get(input)
+  if (hit) return hit
+  const task = compress(input)
+  cache.set(input, task)
+  return task
+}
+
+async function compress(input: File): Promise<File> {
   if (input.type === 'application/pdf' || /\.pdf$/i.test(input.name)) return input
 
   let file = input
