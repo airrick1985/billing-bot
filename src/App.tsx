@@ -4,6 +4,7 @@ import LoginGate from './components/LoginGate'
 import Menu, { type MenuItem } from './components/Menu'
 import Onboarding, { resetOnboarding } from './components/Onboarding'
 import PhotoFolderLink from './components/PhotoFolderLink'
+import SessionExpired from './components/SessionExpired'
 import StepBar from './components/flow/StepBar'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { useBillingFlow, type Stage } from './hooks/useBillingFlow'
@@ -93,6 +94,7 @@ function Workspace() {
   return (
     <div className="min-h-svh">
       <Onboarding key={tourKey} />
+      <SessionExpired />
 
       <header className="ui-toolbar sticky top-0 z-30 border-b border-[var(--ui-sep)]">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">

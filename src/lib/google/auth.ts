@@ -1,6 +1,7 @@
 /**
  * Google Identity Services(GIS)OAuth 整合。
- * - Access token 只存在記憶體,約 1 小時效期,過期時靜默續取。
+ * - Access token 只存在記憶體,約 1 小時效期。續取一定要開 Google 視窗,而瀏覽器只在使用者
+ *   點擊當下允許開窗,所以過期時不自動續取,改由畫面顯示「重新登入」按鈕(SessionExpired)。
  * - Client ID 來源:VITE_GOOGLE_CLIENT_ID 環境變數,或初次設定時存入 localStorage。
  */
 
@@ -29,7 +30,7 @@ type TokenResponse = {
 }
 
 type TokenClient = {
-  requestAccessToken: (opts?: { prompt?: string }) => void
+  requestAccessToken: (opts?: { prompt?: string; login_hint?: string }) => void
 }
 
 type GsiOauth2 = {
@@ -95,9 +96,10 @@ export async function preloadGoogleSignIn(): Promise<void> {
   await loadGsi()
 }
 
-let tokenState: { token: string; expiresAt: number } | null = null
+type Grant = { token: string; expiresAt: number }
 
-async function requestToken(prompt: '' | 'consent'): Promise<string> {
+/** 開 Google 視窗取得 token。必須在使用者點擊的當下同步呼叫,否則視窗會被瀏覽器擋下 */
+async function requestToken(loginHint?: string): Promise<Grant> {
   const clientId = getClientId()
   if (!clientId) throw new Error('尚未設定 Google Client ID')
   // 已載入時不可 await:瀏覽器只允許在使用者點擊後的短時間內開視窗,
@@ -112,18 +114,17 @@ async function requestToken(prompt: '' | 'consent'): Promise<string> {
           reject(new Error(resp.error_description || resp.error || 'Google 授權失敗'))
           return
         }
-        tokenState = {
+        resolve({
           token: resp.access_token,
           // 提前 60 秒視為過期,避免請求途中失效
           expiresAt: Date.now() + (Number(resp.expires_in ?? 3600) - 60) * 1000,
-        }
-        resolve(resp.access_token)
+        })
       },
       error_callback: (err) => {
         reject(new Error(describePopupError(err)))
       },
     })
-    client.requestAccessToken({ prompt })
+    client.requestAccessToken({ prompt: '', ...(loginHint ? { login_hint: loginHint } : {}) })
   })
 }
 
@@ -135,21 +136,82 @@ function describePopupError(err: { type?: string; message?: string }): string {
   return err.message || 'Google 登入失敗'
 }
 
-/** 互動式登入(使用者按下按鈕時呼叫) */
-export async function signInWithGoogle(): Promise<GoogleUser> {
-  await requestToken('')
-  return fetchUserInfo()
+/* ---------- 登入階段 ---------- */
+
+/** 目前登入的帳號與 token;null = 未登入。token 過期時 session 仍在,等使用者按「重新登入」 */
+let session: { email: string; grant: Grant } | null = null
+let expired = false
+let expiryTimer: ReturnType<typeof setTimeout> | undefined
+/** token 過期後才需要用到 token 的請求,先停在這裡,重新登入後一起放行 */
+let waiters: { resolve: (token: string) => void; reject: (err: Error) => void }[] = []
+const listeners = new Set<() => void>()
+
+function setExpired(value: boolean): void {
+  if (expired === value) return
+  expired = value
+  listeners.forEach((fn) => fn())
 }
 
-/** 取得有效 access token;過期時靜默續取(Google 端已授權則不會跳視窗) */
+function startSession(email: string, grant: Grant): void {
+  session = { email, grant }
+  clearTimeout(expiryTimer)
+  // 時間一到就顯示按鈕,不必等使用者按了什麼才發現過期
+  expiryTimer = setTimeout(() => setExpired(true), grant.expiresAt - Date.now())
+  setExpired(false)
+  const ready = waiters
+  waiters = []
+  ready.forEach((w) => w.resolve(grant.token))
+}
+
+/** 給 useSyncExternalStore:登入是否已過期、等待重新登入 */
+export function subscribeSessionExpired(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+export function isSessionExpired(): boolean {
+  return expired
+}
+
+/** 互動式登入(使用者按下按鈕時呼叫) */
+export async function signInWithGoogle(): Promise<GoogleUser> {
+  const grant = await requestToken()
+  const user = await fetchUserInfo(grant.token)
+  startSession(user.email, grant)
+  return user
+}
+
+/** 過期後重新登入(使用者按下按鈕時呼叫)。必須是同一個帳號,免得資料寫到別人名下 */
+export async function reauthenticate(): Promise<void> {
+  const email = session?.email
+  if (!email) throw new Error('尚未登入')
+  const grant = await requestToken(email)
+  const user = await fetchUserInfo(grant.token)
+  // 等待期間使用者已登出,這次的結果就不採用
+  if (session?.email !== email) return
+  if (user.email !== email) {
+    throw new Error(`你選的是 ${user.email},請改選原本登入的 ${email}`)
+  }
+  startSession(email, grant)
+}
+
+/** 取得有效 access token;過期時顯示「重新登入」按鈕並等待,登入後接著執行 */
 export async function getAccessToken(): Promise<string> {
-  if (tokenState && Date.now() < tokenState.expiresAt) return tokenState.token
-  return requestToken('')
+  if (!session) throw new Error('尚未登入')
+  if (Date.now() < session.grant.expiresAt) return session.grant.token
+  setExpired(true)
+  return new Promise((resolve, reject) => {
+    waiters.push({ resolve, reject })
+  })
 }
 
 export function signOutGoogle(): void {
-  const token = tokenState?.token
-  tokenState = null
+  const token = session?.grant.token
+  session = null
+  clearTimeout(expiryTimer)
+  setExpired(false)
+  const pending = waiters
+  waiters = []
+  pending.forEach((w) => w.reject(new Error('已登出')))
   if (token) {
     loadGsi()
       .then((oauth2) => oauth2.revoke(token))
@@ -159,8 +221,7 @@ export function signOutGoogle(): void {
   }
 }
 
-async function fetchUserInfo(): Promise<GoogleUser> {
-  const token = await getAccessToken()
+async function fetchUserInfo(token: string): Promise<GoogleUser> {
   const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
     headers: { Authorization: `Bearer ${token}` },
   })
