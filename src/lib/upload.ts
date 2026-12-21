@@ -6,6 +6,8 @@ export type FileKind = 'invoice' | 'quote' | 'referral' | 'unknown'
  */
 export type PhotoMeta = {
   kind: FileKind
+  /** 發票照片裡同時拍到了報價單/請款單(兩份單據拍在同一張) */
+  hasQuote: boolean
   vendorName: string
   taxId: string
   invoiceNo: string
@@ -79,6 +81,11 @@ export function classifyFile(filename: string): FileKind {
 
 export const ACCEPTED_UPLOAD_EXT = ACCEPTED_EXT
 
+/** 發票與報價單/請款單拍在同一張照片裡 */
+export function isInvoiceWithQuote(f: Pick<VendorFile, 'kind' | 'meta'>): boolean {
+  return f.kind === 'invoice' && !!f.meta?.hasQuote
+}
+
 /** 依檔案種類重算 VendorGroup 的 has* 旗標 */
 export function computeKindFlags(files: VendorFile[]): {
   hasInvoice: boolean
@@ -87,7 +94,7 @@ export function computeKindFlags(files: VendorFile[]): {
 } {
   return {
     hasInvoice: files.some((f) => f.kind === 'invoice'),
-    hasQuote: files.some((f) => f.kind === 'quote'),
+    hasQuote: files.some((f) => f.kind === 'quote' || isInvoiceWithQuote(f)),
     hasReferral: files.some((f) => f.kind === 'referral'),
   }
 }

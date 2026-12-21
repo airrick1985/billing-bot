@@ -14,7 +14,12 @@ import { CATEGORY_OPTIONS } from '../../lib/exportPeriodReport'
 import type { MoveTarget } from '../../lib/grouping'
 import type { Invoice } from '../../lib/ocrSchema'
 import type { OcrResult } from '../../lib/runOcr'
-import type { FileKind, VendorFile, VendorGroup } from '../../lib/upload'
+import {
+  isInvoiceWithQuote,
+  type FileKind,
+  type VendorFile,
+  type VendorGroup,
+} from '../../lib/upload'
 import {
   isBuyerWarning,
   isDuplicateWarning,
@@ -67,6 +72,10 @@ const KIND_LABEL: Record<FileKind, string> = {
   quote: '報價/請款單',
   referral: '介紹費單',
   unknown: '附件',
+}
+
+function photoLabel(f: VendorFile): string {
+  return isInvoiceWithQuote(f) ? '發票+請款單' : KIND_LABEL[f.kind]
 }
 
 const FIELD_LABEL: Partial<Record<FieldWarning['field'], string>> = {
@@ -580,7 +589,7 @@ function EntryCard({
                   {adjusting ? (
                     <div className="min-w-0 flex-1">
                       <p className="text-[12px] text-[var(--ui-ink-2)]">
-                        AI 判斷:{KIND_LABEL[f.kind]}
+                        AI 判斷:{photoLabel(f)}
                       </p>
                       <MoveSelect
                         placeholder="留在這一筆"
@@ -591,7 +600,7 @@ function EntryCard({
                     </div>
                   ) : (
                     <p className="mt-1 truncate text-center text-[11px] text-[var(--ui-ink-2)]">
-                      {KIND_LABEL[f.kind]}
+                      {photoLabel(f)}
                     </p>
                   )}
                 </li>
@@ -887,7 +896,7 @@ function UnassignedCard({
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] text-[var(--ui-ink-2)]">
                 {p.meta
-                  ? `AI 判斷:${KIND_LABEL[p.kind]},但看不到廠商名稱`
+                  ? `AI 判斷:${photoLabel(p)},但看不到廠商名稱`
                   : `沒有讀成功${p.classifyError ? `:${p.classifyError}` : ''}`}
               </p>
               <MoveSelect

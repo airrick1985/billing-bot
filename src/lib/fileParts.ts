@@ -21,20 +21,23 @@ function readFileAsDataUrl(file: File): Promise<string> {
   })
 }
 
-async function prepare(src: Source): Promise<File> {
-  return isPdfFile(src) ? src.file : compressImage(src.file)
+async function prepare(src: Source, maxDimension?: number): Promise<File> {
+  return isPdfFile(src) ? src.file : compressImage(src.file, maxDimension)
 }
 
-export async function fileToPart(src: Source): Promise<ImagePart | FilePart> {
-  const dataUrl = await readFileAsDataUrl(await prepare(src))
+export async function fileToPart(
+  src: Source,
+  maxDimension?: number,
+): Promise<ImagePart | FilePart> {
+  const dataUrl = await readFileAsDataUrl(await prepare(src, maxDimension))
   if (isPdfFile(src)) {
     return { type: 'file', data: dataUrl, mediaType: 'application/pdf' }
   }
   return { type: 'image', image: dataUrl }
 }
 
-export async function fileToProxyFile(src: Source): Promise<ProxyFile> {
-  const dataUrl = await readFileAsDataUrl(await prepare(src))
+export async function fileToProxyFile(src: Source, maxDimension?: number): Promise<ProxyFile> {
+  const dataUrl = await readFileAsDataUrl(await prepare(src, maxDimension))
   const m = dataUrl.match(/^data:([^;,]+);base64,(.*)$/s)
   if (!m) throw new Error(`無法編碼檔案:${src.name}`)
   return {

@@ -84,6 +84,11 @@ export const photoMetaSchema = z.object({
     .describe(
       '單據種類。invoice:統一發票(三聯式、二聯式、電子發票證明聯、收銀機發票);quote:報價單、請款單、估價單、對帳單、簽收單、合約等廠商出具的請款佐證;referral:介紹費申請單(付給個人的介紹費,有介紹人、身分證字號、代扣稅額等欄位);other:以上皆非(施工照片、存摺封面、名片、無關圖片)。同一份檔案同時有發票與其他單據時填 invoice',
     ),
+  has_quote: z
+    .enum(['yes', 'no'])
+    .describe(
+      '這份檔案是發票時,畫面裡是否「同時」拍到另一份報價單/請款單/估價單/對帳單(例如發票釘在請款單上、兩張並排拍)。發票本身的品項明細不算。有填 yes,其他情況一律填 no',
+    ),
   vendor_name: z
     .string()
     .describe(

@@ -7,7 +7,12 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { Project, Role } from '../../lib/google/masterSheet'
-import { filesFromDataTransfer, type FileKind, type VendorFile } from '../../lib/upload'
+import {
+  filesFromDataTransfer,
+  isInvoiceWithQuote,
+  type FileKind,
+  type VendorFile,
+} from '../../lib/upload'
 import Icon from '../Icon'
 import { PhotoLightbox, PhotoThumb } from '../PhotoLightbox'
 import ActionBar from './ActionBar'
@@ -128,7 +133,7 @@ export default function CaptureStage({
         }
       >
         發票、報價單、請款單、介紹費申請單混在一起拍沒關係,不用分類也不用標註 ——
-        我會自己看懂每一張,配成一筆一筆的請款。
+        我會自己看懂每一張,配成一筆一筆的請款。同一筆的發票和請款單也可以拍在同一張。
       </AssistantHint>
 
       {/* ---- 建案與月份 ---- */}
@@ -308,7 +313,7 @@ export default function CaptureStage({
                   {/* AI 邊拍邊看:看懂了就標出它是什麼,使用者當下就知道這張有沒有拍清楚 */}
                   {p.meta ? (
                     <span className="pointer-events-none absolute inset-x-1 bottom-1 truncate rounded-md bg-[rgba(29,29,31,0.72)] px-1 py-0.5 text-center text-[10px] font-medium leading-tight text-white backdrop-blur-sm">
-                      {KIND_LABEL[p.kind]}
+                      {isInvoiceWithQuote(p) ? '發票+請款單' : KIND_LABEL[p.kind]}
                     </span>
                   ) : (
                     !p.classifyError && (

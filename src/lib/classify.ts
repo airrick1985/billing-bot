@@ -25,6 +25,9 @@ doc_kind 判斷:
 - "other":以上皆非(施工照片、存摺封面、名片、無關圖片)
 同一份檔案同時有發票與其他單據時,填 "invoice"。
 
+has_quote 判斷:發票旁邊或底下「同時」拍到另一份報價單/請款單/估價單/對帳單時填 "yes"(發票本身的品項明細不算),其他情況填 "no"。
+同一份檔案同時有發票與其他單據時,金額、廠商、日期都以發票為準。
+
 規則:
 - vendor_name 是「開立單據、要向建案請款的廠商(賣方)」;發票上的「買受人」是付款的建設公司,不是廠商
 - 介紹費申請單的 vendor_name 填介紹人(領款人)姓名,vendor_tax_id 留空
@@ -51,6 +54,7 @@ export function normalizeMeta(raw: RawPhotoMeta): PhotoMeta {
     .replace(/[^A-Z0-9]/g, '')
   return {
     kind: KIND_MAP[raw.doc_kind] ?? 'unknown',
+    hasQuote: raw.doc_kind === 'invoice' && raw.has_quote === 'yes',
     vendorName: raw.vendor_name.trim(),
     taxId: taxId.length === 8 ? taxId : '',
     invoiceNo: /^[A-Z]{2}\d{8}$/.test(invoiceNo) ? invoiceNo : '',

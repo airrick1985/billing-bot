@@ -10,25 +10,29 @@
 import { heicToJpeg, isHeicFile } from './heic'
 
 const MAX_DIMENSION = 1600
+/** 一張照片裡有兩份單據時字只剩一半大,多留一點解析度(檔案約大一倍,不要整批都用) */
+export const SHARP_DIMENSION = 2400
 const JPEG_QUALITY = 0.82
 /** 已經夠小的 JPEG 不重壓,避免畫質無謂折損 */
 const SKIP_BELOW_BYTES = 1_000_000
 
 /**
- * 同一張照片會被送兩次(先分類、再抽取),壓縮結果以 File 物件為鍵共用,
+ * 同一張照片會被送兩次(先分類、再抽取),壓縮結果以 File 物件(與尺寸)為鍵共用,
  * 第二次直接拿現成的。WeakMap 讓照片被移除後壓縮檔跟著被回收。
  */
-const cache = new WeakMap<File, Promise<File>>()
+const cache = new WeakMap<File, Map<number, Promise<File>>>()
 
-export function compressImage(input: File): Promise<File> {
-  const hit = cache.get(input)
+export function compressImage(input: File, maxDimension = MAX_DIMENSION): Promise<File> {
+  const sizes = cache.get(input) ?? new Map<number, Promise<File>>()
+  cache.set(input, sizes)
+  const hit = sizes.get(maxDimension)
   if (hit) return hit
-  const task = compress(input)
-  cache.set(input, task)
+  const task = compress(input, maxDimension)
+  sizes.set(maxDimension, task)
   return task
 }
 
-async function compress(input: File): Promise<File> {
+async function compress(input: File, maxDimension: number): Promise<File> {
   if (input.type === 'application/pdf' || /\.pdf$/i.test(input.name)) return input
 
   let file = input
@@ -49,7 +53,7 @@ async function compress(input: File): Promise<File> {
   }
 
   try {
-    const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height))
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
     if (scale === 1 && /jpe?g/i.test(file.type) && file.size <= SKIP_BELOW_BYTES) {
       return file
     }

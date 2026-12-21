@@ -3,10 +3,11 @@ import { getModel } from './aiClient'
 import { effectiveOcr } from './effectiveOcr'
 import { fileToPart, fileToProxyFile, type FilePart, type ImagePart, type TextPart } from './fileParts'
 import type { OcrConfig } from './google/masterSheet'
+import { SHARP_DIMENSION } from './imageCompress'
 import { invoiceSchema, type Invoice } from './ocrSchema'
 import { isProxyEnabled, runOcrViaProxy } from './ocrProxy'
 import type { Settings } from './settings'
-import type { FileKind, VendorGroup } from './upload'
+import { isInvoiceWithQuote, type FileKind, type VendorFile, type VendorGroup } from './upload'
 
 const KIND_HINT: Record<FileKind, string> = {
   invoice: '發票',
@@ -28,6 +29,9 @@ const AMOUNT_RULE =
  */
 const BUYER_RULE =
   '買受人規則(優先於其他說明):buyer_name 與 buyer_tax_id 只能照抄統一發票上「買受人/買方」欄實際看到的字,不要補字、改字或推測,不要取自報價單/請款單,也不要和賣方(發票專用章)的統編搞混;沒有印或看不清楚就留空字串。買受人對不對由系統檢查,notes 不要提買受人'
+
+/** 高解析度的檔案較大,一筆超過這個張數就維持一般尺寸,避免超過 Proxy 的請求上限 */
+const SHARP_MAX_FILES = 2
 
 /** OCR 沒抓到的欄位,以總表歷史廠商資訊回填 */
 function applyKnownInfo(invoice: Invoice, vendor: VendorGroup): Invoice {
@@ -73,7 +77,12 @@ export async function runOcrForVendor(
     vendor.index > 1 ? `${vendor.displayName}(第 ${vendor.index} 筆)` : vendor.displayName
 
   // 第一階段已逐張分類過,把結果告訴模型,省得它重新猜每張是什麼
-  const kinds = vendor.files.map((f, i) => `第 ${i + 1} 份是${KIND_HINT[f.kind]}`).join('、')
+  const kinds = vendor.files
+    .map(
+      (f, i) =>
+        `第 ${i + 1} 份${isInvoiceWithQuote(f) ? '同時拍到發票與報價單/請款單,兩份都要讀' : `是${KIND_HINT[f.kind]}`}`,
+    )
+    .join('、')
   const hintDetail = vendor.hasReferral
     ? `初步分類:${kinds}。含介紹費申請單,應為介紹費(doc_type: referral_fee,無發票)`
     : `初步分類:${kinds}。一般是發票搭配報價單/請款單,也可能是介紹費申請單(無發票),請先判斷 doc_type`
@@ -83,11 +92,14 @@ export async function runOcrForVendor(
       : ''
   const hint = `這是廠商「${displayName}」的同一筆請款資料(共 ${vendor.files.length} 份檔案)。${hintDetail}${categoryHint}。${AMOUNT_RULE}。${BUYER_RULE}`
 
+  const dimensionOf = (f: VendorFile) =>
+    isInvoiceWithQuote(f) && vendor.files.length <= SHARP_MAX_FILES ? SHARP_DIMENSION : undefined
+
   try {
     let invoice: Invoice
 
     if (useProxy) {
-      const files = await Promise.all(vendor.files.map(fileToProxyFile))
+      const files = await Promise.all(vendor.files.map((f) => fileToProxyFile(f, dimensionOf(f))))
       invoice = await runOcrViaProxy(
         {
           provider: providerId,
@@ -100,7 +112,7 @@ export async function runOcrForVendor(
       )
     } else {
       const model = getModel(providerId, apiKey, target.model)
-      const parts = await Promise.all(vendor.files.map(fileToPart))
+      const parts = await Promise.all(vendor.files.map((f) => fileToPart(f, dimensionOf(f))))
       const userContent: (TextPart | ImagePart | FilePart)[] = [
         { type: 'text', text: `${hint}。請依系統規範抽取 JSON。` },
         ...parts,

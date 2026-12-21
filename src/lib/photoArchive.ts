@@ -5,13 +5,17 @@
  */
 import { ensureFolderPath, sanitizeName, uploadFileToFolder } from './google/drive'
 import type { Invoice } from './ocrSchema'
-import type { FileKind, VendorFile, VendorGroup } from './upload'
+import { isInvoiceWithQuote, type FileKind, type VendorFile, type VendorGroup } from './upload'
 
 const KIND_LABEL: Record<FileKind, string> = {
   invoice: '發票',
   quote: '請款單',
   referral: '介紹費申請單',
   unknown: '附件',
+}
+
+function kindLabel(vf: VendorFile): string {
+  return isInvoiceWithQuote(vf) ? '發票+請款單' : KIND_LABEL[vf.kind]
 }
 
 export function photoFilename(
@@ -23,7 +27,7 @@ export function photoFilename(
   const date = invoice.invoice_date.trim().replaceAll('/', '-') || '未知日期'
   const content = sanitizeName(invoice.billing_content).slice(0, 20) || '請款'
   const ext = vf.name.match(/\.[^.]+$/)?.[0]?.toLowerCase() ?? ''
-  const kind = KIND_LABEL[vf.kind]
+  const kind = kindLabel(vf)
   const suffix = seq > 1 ? `(${seq})` : ''
   return `${date}-${sanitizeName(vendorName)}-${content}-${kind}${suffix}${ext}`
 }
@@ -44,12 +48,13 @@ export async function archiveVendorPhotos(
     vendor.index > 1 ? `${vendor.displayName}(第 ${vendor.index} 筆)` : vendor.displayName
   const folderId = await ensureFolderPath(rootFolderId, [monthName, displayName])
 
-  const kindSeq = new Map<FileKind, number>()
+  const kindSeq = new Map<string, number>()
   let uploaded = 0
   const errors: string[] = []
   for (const vf of vendor.files) {
-    const seq = (kindSeq.get(vf.kind) ?? 0) + 1
-    kindSeq.set(vf.kind, seq)
+    const kind = kindLabel(vf)
+    const seq = (kindSeq.get(kind) ?? 0) + 1
+    kindSeq.set(kind, seq)
     try {
       await uploadFileToFolder(folderId, photoFilename(invoice, vendor.displayName, vf, seq), vf.file)
       uploaded += 1
