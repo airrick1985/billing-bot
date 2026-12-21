@@ -11,6 +11,26 @@ export type FieldWarning = {
   message: string
 }
 
+/** 建案設定的發票買受人(發票應該開給誰) */
+export type Buyer = {
+  name: string
+  taxId: string
+}
+
+/** 建案有設定買受人才檢查;抬頭與統編都沒填就回傳 null */
+export function buyerOf(
+  project: { buyerName: string; buyerTaxId: string } | null | undefined,
+): Buyer | null {
+  const name = project?.buyerName.trim() ?? ''
+  const taxId = normalizeTaxId(project?.buyerTaxId ?? '')
+  return name || taxId ? { name, taxId } : null
+}
+
+/** 全形轉半形後只留數字 */
+export function normalizeTaxId(v: string): string {
+  return v.normalize('NFKC').replace(/\D/g, '')
+}
+
 export function isReferral(invoice: Invoice): boolean {
   return invoice.doc_type === 'referral_fee'
 }
@@ -19,6 +39,7 @@ export function validateInvoice(
   invoice: Invoice,
   vendor: VendorGroup,
   isDuplicate: boolean,
+  buyer: Buyer | null,
 ): FieldWarning[] {
   const out: FieldWarning[] = []
   const referral = isReferral(invoice)
@@ -37,7 +58,7 @@ export function validateInvoice(
     }
 
     if (invoice.vendor_tax_id && !/^\d{8}$/.test(invoice.vendor_tax_id)) {
-      out.push({ field: 'vendor_tax_id', message: '統編應為 8 碼純數字' })
+      out.push({ field: 'vendor_tax_id', message: '應為 8 碼純數字' })
     } else if (
       vendor.known?.taxId &&
       invoice.vendor_tax_id &&
@@ -60,6 +81,8 @@ export function validateInvoice(
         message: `報價 ${invoice.quoted_amount.toLocaleString()} ≠ 發票 ${invoice.amount_with_tax.toLocaleString()}`,
       })
     }
+
+    out.push(...checkBuyer(invoice, vendor, buyer))
   }
 
   if (!invoice.invoice_date) {
@@ -93,6 +116,68 @@ export function validateInvoice(
   }
 
   return out
+}
+
+/**
+ * 發票買受人是否與建案設定一致。只是提醒,不會擋住寫入。
+ * - 統編沒讀到也要提醒:沒打統編的發票公司不能報帳
+ * - 抬頭沒讀到時,只要有設定統編就以統編為準(電子發票證明聯本來就不印買方抬頭)
+ */
+export function checkBuyer(
+  invoice: Invoice,
+  vendor: Pick<VendorGroup, 'hasInvoice'>,
+  buyer: Buyer | null,
+): FieldWarning[] {
+  if (!buyer || isReferral(invoice)) return []
+  const out: FieldWarning[] = []
+  // 沒有發票照片時已有「缺發票照片」的提醒,不再重複說沒讀到買受人
+  const canExpect = vendor.hasInvoice || invoice.invoice_no.trim() !== ''
+
+  if (buyer.taxId) {
+    const got = invoice.buyer_tax_id.trim()
+    if (!got) {
+      if (canExpect) {
+        out.push({ field: 'buyer_tax_id', message: `發票上沒有讀到,應為 ${buyer.taxId}` })
+      }
+    } else if (normalizeTaxId(got) !== buyer.taxId) {
+      out.push({
+        field: 'buyer_tax_id',
+        message: `發票上是 ${got},與建案設定的 ${buyer.taxId} 不一致`,
+      })
+    }
+  }
+
+  if (buyer.name) {
+    const got = invoice.buyer_name.trim()
+    if (!got) {
+      if (canExpect && !buyer.taxId) {
+        out.push({ field: 'buyer_name', message: `發票上沒有讀到,應為「${buyer.name}」` })
+      }
+    } else if (normalizeCompany(got) !== normalizeCompany(buyer.name)) {
+      out.push({
+        field: 'buyer_name',
+        message: `發票上是「${got}」,與建案設定的「${buyer.name}」不一致`,
+      })
+    }
+  }
+
+  return out
+}
+
+export function isBuyerWarning(w: FieldWarning): boolean {
+  return w.field === 'buyer_name' || w.field === 'buyer_tax_id'
+}
+
+/** 抬頭比對只忽略寫法差異(全形半形、空白標點、臺/台、「(股)公司」縮寫),其餘一字不差才算相符 */
+function normalizeCompany(v: string): string {
+  return v
+    .normalize('NFKC')
+    .replace(/\s+/g, '')
+    .replace(/臺/g, '台')
+    .replace(/\(股\)(有限)?公司/g, '股份有限公司')
+    .replace(/\(有\)公司/g, '有限公司')
+    .replace(/[\p{P}\p{S}]/gu, '')
+    .toUpperCase()
 }
 
 /** 報價是未稅金額、加 5% 營業稅後剛好等於發票金額(容許 1 元進位差)—— 不算不符 */

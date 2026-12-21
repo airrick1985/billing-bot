@@ -39,6 +39,7 @@ import {
   type VendorFile,
   type VendorGroup,
 } from '../lib/upload'
+import { buyerOf, checkBuyer } from '../lib/validation'
 
 const CLASSIFY_CONCURRENCY = 6
 const EXTRACT_CONCURRENCY = 4
@@ -649,9 +650,23 @@ export function useBillingFlow(deps: FlowDeps) {
     const month = `${period.year}年${period.month}月`
 
     setWriteError(null)
+    const ok = successResults()
+
+    // 買受人不符只提醒、不擋:發票開錯對象要退回重開,送出前再讓使用者看一眼
+    const buyer = buyerOf(project)
+    const buyerIssues = ok.filter((r) => checkBuyer(r.invoice, r.vendor, buyer).length > 0)
+    if (buyerIssues.length > 0) {
+      const list = buyerIssues
+        .map((r) => `・${r.invoice.vendor_name || r.vendor.displayName}(${r.invoice.invoice_no || '無發票號碼'})`)
+        .join('\n')
+      const goOn = window.confirm(
+        `有 ${buyerIssues.length} 筆發票的買受人與「${projectName}」的設定不一致,或沒有讀到統編:\n${list}\n\n按「確定」仍然寫入;按「取消」回去檢查。`,
+      )
+      if (!goOn) return
+    }
+
     setWriting('check')
     try {
-      const ok = successResults()
       const parsed: ParsedUpload = {
         rootName: month,
         period: periodOf(period.year, period.month),
@@ -659,7 +674,7 @@ export function useBillingFlow(deps: FlowDeps) {
         totalFiles: 0,
         skippedFiles: 0,
       }
-      const rows = buildNewRows(parsed, ok, projectName, checksRef.current)
+      const rows = buildNewRows(parsed, ok, projectName, checksRef.current, buyer)
       // rows[i] 對應 ok[i],配對以便照片歸檔只處理實際寫入的筆
       let pairs = ok.map((result, i) => ({ result, row: rows[i] }))
 

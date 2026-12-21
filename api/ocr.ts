@@ -85,6 +85,16 @@ const INVOICE_FIELDS: Record<string, FieldSpec> = {
     type: 'string',
     description: '賣方統編 8 碼;介紹費無統編,留空字串',
   },
+  buyer_name: {
+    type: 'string',
+    description:
+      '發票上「買受人/買方」欄實際印出或手寫的公司抬頭,照原字抄錄,不要補字、改字或推測;只看統一發票,不要取自報價單/請款單;電子發票證明聯通常只印買方統編而沒有抬頭,沒有或看不清楚就留空字串;介紹費留空字串',
+  },
+  buyer_tax_id: {
+    type: 'string',
+    description:
+      '發票上「買受人/買方」的統一編號 8 碼數字,照實抄錄;不是賣方(發票專用章)的統編;只看統一發票,沒有填或看不清楚就留空字串,不要推測;介紹費留空字串',
+  },
   vendor_contact: {
     type: 'string',
     description:

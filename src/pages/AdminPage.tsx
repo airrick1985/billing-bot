@@ -87,7 +87,15 @@ function ProjectsAdmin() {
   const addRow = () => {
     setDrafts((ds) => [
       ...ds,
-      { name: '', sheetId: '', driveFolderId: '', active: true, note: '' },
+      {
+        name: '',
+        sheetId: '',
+        driveFolderId: '',
+        active: true,
+        note: '',
+        buyerName: '',
+        buyerTaxId: '',
+      },
     ])
   }
 
@@ -139,6 +147,8 @@ function ProjectsAdmin() {
         sheetId: parseSpreadsheetId(d.sheetId),
         driveFolderId: d.driveFolderId.trim(),
         note: d.note.trim(),
+        buyerName: d.buyerName.trim(),
+        buyerTaxId: d.buyerTaxId.normalize('NFKC').trim(),
       }))
       .filter((d) => d.name)
 
@@ -149,6 +159,11 @@ function ProjectsAdmin() {
         return
       }
       names.add(d.name)
+      // 設定打錯的話每張發票都會誤報,存檔時就擋下來
+      if (d.buyerTaxId && !/^\d{8}$/.test(d.buyerTaxId)) {
+        setFlash({ kind: 'err', text: `「${d.name}」的買受人統編應為 8 碼數字` })
+        return
+      }
     }
 
     setSaving(true)
@@ -182,7 +197,7 @@ function ProjectsAdmin() {
         <div>
           <h2 className="text-lg font-semibold">建案管理</h2>
           <p className="mt-1 text-sm text-[var(--ui-ink-2)]">
-            每個建案對應一份 Google Sheet。沒有試算表的建案可按「建立」自動產生。
+            每個建案對應一份 Google Sheet。沒有試算表的建案可按「建立」自動產生。填了發票買受人,辨識時就會檢查發票的抬頭與統編,不一致會提醒。
           </p>
         </div>
         <button
@@ -195,10 +210,11 @@ function ProjectsAdmin() {
       </div>
 
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="border-b border-[var(--ui-sep)] text-left text-xs">
               <th className="py-2 pr-3 font-semibold">建案名稱</th>
+              <th className="py-2 pr-3 font-semibold">發票買受人(抬頭 / 統編)</th>
               <th className="py-2 pr-3 font-semibold">試算表</th>
               <th className="py-2 pr-3 font-semibold">Drive 資料夾 ID(選填)</th>
               <th className="py-2 pr-3 font-semibold">狀態</th>
@@ -215,6 +231,23 @@ function ProjectsAdmin() {
                     onChange={(e) => update(i, { name: e.target.value })}
                     placeholder="例:富宇學森"
                     className="ui-input w-32 px-2 py-1"
+                  />
+                </td>
+                <td className="py-2 pr-3">
+                  <input
+                    value={p.buyerName}
+                    onChange={(e) => update(i, { buyerName: e.target.value })}
+                    placeholder="公司抬頭(全名)"
+                    aria-label="買受人抬頭"
+                    className="ui-input block w-48 px-2 py-1"
+                  />
+                  <input
+                    value={p.buyerTaxId}
+                    onChange={(e) => update(i, { buyerTaxId: e.target.value })}
+                    placeholder="統編 8 碼"
+                    aria-label="買受人統編"
+                    inputMode="numeric"
+                    className="ui-input mt-1 block w-48 px-2 py-1 font-mono text-xs"
                   />
                 </td>
                 <td className="py-2 pr-3">
@@ -241,7 +274,7 @@ function ProjectsAdmin() {
                     value={p.sheetId}
                     onChange={(e) => update(i, { sheetId: e.target.value })}
                     placeholder="或貼上既有試算表網址/ID"
-                    className="ui-input mt-1 block w-56 px-2 py-1 font-mono text-[11px]"
+                    className="ui-input mt-1 block w-52 px-2 py-1 font-mono text-[11px]"
                   />
                 </td>
                 <td className="py-2 pr-3">
@@ -293,7 +326,7 @@ function ProjectsAdmin() {
                   <button
                     type="button"
                     onClick={() => removeRow(i)}
-                    className="cursor-pointer text-xs font-medium text-[var(--ui-red-strong)] hover:underline"
+                    className="cursor-pointer whitespace-nowrap text-xs font-medium text-[var(--ui-red-strong)] hover:underline"
                     title="從清單移除(不會刪除試算表)"
                   >
                     移除
@@ -303,7 +336,7 @@ function ProjectsAdmin() {
             ))}
             {drafts.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-sm font-medium text-[var(--ui-ink-2)]">
+                <td colSpan={7} className="py-6 text-center text-sm font-medium text-[var(--ui-ink-2)]">
                   尚無建案,按「+ 新增建案」開始。
                 </td>
               </tr>

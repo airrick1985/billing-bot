@@ -15,7 +15,14 @@ import type { MoveTarget } from '../../lib/grouping'
 import type { Invoice } from '../../lib/ocrSchema'
 import type { OcrResult } from '../../lib/runOcr'
 import type { FileKind, VendorFile, VendorGroup } from '../../lib/upload'
-import { isDuplicateWarning, validateInvoice, type FieldWarning } from '../../lib/validation'
+import {
+  isBuyerWarning,
+  isDuplicateWarning,
+  isReferral,
+  validateInvoice,
+  type Buyer,
+  type FieldWarning,
+} from '../../lib/validation'
 import Icon from '../Icon'
 import Menu from '../Menu'
 import { PhotoLightbox, PhotoThumb } from '../PhotoLightbox'
@@ -24,6 +31,8 @@ import AssistantHint from './AssistantHint'
 
 type Props = {
   projectName: string
+  /** 建案設定的發票買受人;null = 尚未設定,不檢查 */
+  buyer: Buyer | null
   monthName: string
   entries: VendorGroup[]
   unassigned: VendorFile[]
@@ -65,7 +74,9 @@ const FIELD_LABEL: Partial<Record<FieldWarning['field'], string>> = {
   invoice_no: '發票號碼',
   amount_with_tax: '金額',
   vendor_name: '廠商名稱',
-  vendor_tax_id: '統編',
+  vendor_tax_id: '廠商統編',
+  buyer_name: '買受人抬頭',
+  buyer_tax_id: '買受人統編',
   quoted_amount: '報價金額',
   payee_id_number: '身分證字號',
   withholding_tax: '代扣所得稅',
@@ -82,6 +93,7 @@ function money(n: number): string {
 export default function ReviewStage(props: Props) {
   const {
     projectName,
+    buyer,
     monthName,
     entries,
     unassigned,
@@ -118,7 +130,7 @@ export default function ReviewStage(props: Props) {
     else if (result.status === 'error') status = 'error'
     else {
       const isDup = (invoiceNoCounts.get(result.invoice.invoice_no.trim()) ?? 0) > 1
-      warnings = validateInvoice(result.invoice, entry, isDup)
+      warnings = validateInvoice(result.invoice, entry, isDup, buyer)
       status = warnings.some(isDuplicateWarning) ? 'dup' : warnings.length > 0 ? 'issue' : 'ok'
     }
     return { entry, result, status, warnings }
@@ -131,6 +143,10 @@ export default function ReviewStage(props: Props) {
   const busyCount = view.filter((v) => v.status === 'busy').length
   const failedCount = view.filter((v) => v.status === 'error' || v.status === 'pending').length
   const issueCount = view.filter((v) => v.status === 'issue' || v.status === 'dup').length
+  const buyerIssueCount = view.filter((v) => v.warnings.some(isBuyerWarning)).length
+  const buyerUnchecked =
+    !buyer &&
+    view.some((v) => v.result?.status === 'success' && !isReferral(v.result.invoice))
   const total = view.reduce(
     (sum, v) => sum + (v.result?.status === 'success' ? v.result.invoice.amount_with_tax : 0),
     0,
@@ -246,6 +262,13 @@ export default function ReviewStage(props: Props) {
         <p className="ui-note ui-note-green px-4 py-3 text-[13px]">{props.notice}</p>
       )}
 
+      {buyerUnchecked && (
+        <p className="ui-note ui-note-blue px-4 py-3 text-[13px]">
+          「{projectName}」還沒有設定發票買受人,所以沒有檢查抬頭與統編。請管理者到「管理後台 →
+          建案管理」填寫。
+        </p>
+      )}
+
       {unassigned.length > 0 && (
         <UnassignedCard
           photos={unassigned}
@@ -342,7 +365,10 @@ export default function ReviewStage(props: Props) {
                 <b className="text-[17px] tabular-nums text-[var(--ui-ink)]">{money(total)}</b>
               </span>
               {issueCount > 0 && (
-                <span className="text-[var(--ui-amber-strong)]">{issueCount} 筆請再看一下</span>
+                <span className="text-[var(--ui-amber-strong)]">
+                  {issueCount} 筆請再看一下
+                  {buyerIssueCount > 0 && `(${buyerIssueCount} 筆買受人不符)`}
+                </span>
               )}
             </span>
           )
@@ -700,12 +726,29 @@ function EntryCard({
                       numeric
                     />
                     <Field
-                      label="統編"
+                      label="廠商統編"
                       value={invoice.vendor_tax_id}
                       onChange={(v) => onUpdate('vendor_tax_id', v)}
                       invalid={invalid.has('vendor_tax_id')}
                       mono
                       placeholder="8 碼"
+                    />
+                    <Field
+                      className="col-span-2"
+                      label="買受人抬頭"
+                      value={invoice.buyer_name}
+                      onChange={(v) => onUpdate('buyer_name', v)}
+                      invalid={invalid.has('buyer_name')}
+                      placeholder="(發票上沒有讀到)"
+                    />
+                    <Field
+                      className="col-span-2"
+                      label="買受人統編"
+                      value={invoice.buyer_tax_id}
+                      onChange={(v) => onUpdate('buyer_tax_id', v)}
+                      invalid={invalid.has('buyer_tax_id')}
+                      mono
+                      placeholder="(發票上沒有讀到)"
                     />
                   </>
                 )}

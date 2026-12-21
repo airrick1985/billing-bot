@@ -1,6 +1,6 @@
 /**
  * 系統主檔:一份 Google Sheet 管理所有建案與使用者白名單。
- * - 「建案」分頁:建案名稱 | 試算表ID | Drive資料夾ID | 狀態 | 備註
+ * - 「建案」分頁:建案名稱 | 試算表ID | Drive資料夾ID | 狀態 | 備註 | 買受人抬頭 | 買受人統編
  * - 「使用者」分頁:Email | 角色 | 備註
  */
 import {
@@ -20,7 +20,16 @@ export const PROJECTS_TAB = '建案'
 export const USERS_TAB = '使用者'
 export const CONFIG_TAB = '設定'
 
-const PROJECT_HEADERS = ['建案名稱', '試算表ID', 'Drive資料夾ID', '狀態', '備註']
+// 買受人兩欄附加在最後,舊主檔(只有 5 欄)讀取時視為未設定
+const PROJECT_HEADERS = [
+  '建案名稱',
+  '試算表ID',
+  'Drive資料夾ID',
+  '狀態',
+  '備註',
+  '買受人抬頭',
+  '買受人統編',
+]
 // 「可用建案」附加在最後,舊主檔(只有 3 欄)讀取時視為未限制
 const USER_HEADERS = ['Email', '角色', '備註', '可用建案']
 const CONFIG_HEADERS = ['項目', '值']
@@ -31,6 +40,9 @@ export type Project = {
   driveFolderId: string
   active: boolean
   note: string
+  /** 發票應開立的買受人(公司抬頭 / 統編);空字串 = 未設定,不檢查 */
+  buyerName: string
+  buyerTaxId: string
 }
 
 export type Role = 'admin' | 'user'
@@ -95,7 +107,7 @@ function toStr(v: CellValue | undefined): string {
 
 export async function loadMasterData(masterId: string): Promise<MasterData> {
   const [projectRows, userRows, configRows] = await Promise.all([
-    getValues(masterId, `${PROJECTS_TAB}!A2:E`),
+    getValues(masterId, `${PROJECTS_TAB}!A2:G`),
     getValues(masterId, `${USERS_TAB}!A2:D`),
     // 舊版主檔沒有「設定」分頁,讀不到就當沒設定
     getValues(masterId, `${CONFIG_TAB}!A2:B`).catch(() => [] as CellValue[][]),
@@ -109,6 +121,8 @@ export async function loadMasterData(masterId: string): Promise<MasterData> {
       driveFolderId: toStr(r[2]),
       active: toStr(r[3]) !== '停用',
       note: toStr(r[4]),
+      buyerName: toStr(r[5]),
+      buyerTaxId: toStr(r[6]),
     }))
 
   const users: AppUser[] = userRows
@@ -157,14 +171,23 @@ export async function saveOcrConfig(masterId: string, config: OcrConfig): Promis
   ])
 }
 
-/** 全量覆寫建案分頁(資料量小,整頁重寫最單純) */
+/** 全量覆寫建案分頁(資料量小,整頁重寫最單純;同時更新表頭,讓舊主檔補上買受人欄) */
 export async function saveProjects(masterId: string, projects: Project[]): Promise<void> {
-  await clearValues(masterId, `${PROJECTS_TAB}!A2:E`)
+  await setValues(masterId, `${PROJECTS_TAB}!A1`, [PROJECT_HEADERS])
+  await clearValues(masterId, `${PROJECTS_TAB}!A2:G`)
   if (projects.length === 0) return
   await appendValues(
     masterId,
     `${PROJECTS_TAB}!A1`,
-    projects.map((p) => [p.name, p.sheetId, p.driveFolderId, p.active ? '啟用' : '停用', p.note]),
+    projects.map((p) => [
+      p.name,
+      p.sheetId,
+      p.driveFolderId,
+      p.active ? '啟用' : '停用',
+      p.note,
+      p.buyerName,
+      p.buyerTaxId,
+    ]),
   )
 }
 

@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx'
 import { CHECK_MARK } from './google/projectSheet'
 import type { OcrResult } from './runOcr'
 import type { BillingPeriod, ParsedUpload } from './upload'
-import { validateInvoice } from './validation'
+import { validateInvoice, type Buyer } from './validation'
 
 const HEADERS = [
   '請款月份',
@@ -52,6 +52,7 @@ function buildRow(
   result: OcrResult,
   invoiceNoCounts: Map<string, number>,
   checks: RowChecks,
+  buyer: Buyer | null,
 ): Row {
   if (result.status === 'error') {
     const name =
@@ -67,7 +68,7 @@ function buildRow(
   const { vendor, invoice } = result
   const no = invoice.invoice_no.trim()
   const isDup = (invoiceNoCounts.get(no) ?? 0) > 1
-  const warnings = validateInvoice(invoice, vendor, isDup)
+  const warnings = validateInvoice(invoice, vendor, isDup, buyer)
 
   const parts: string[] = []
   if (invoice.doc_type === 'referral_fee') {
@@ -80,7 +81,9 @@ function buildRow(
     parts.push(bits.join('、'))
   }
   if (invoice.notes.trim()) parts.push(invoice.notes.trim())
-  const REFERRAL_FIELD_LABELS: Partial<Record<string, string>> = {
+  const NOTE_FIELD_LABELS: Partial<Record<string, string>> = {
+    buyer_name: '買受人抬頭',
+    buyer_tax_id: '買受人統編',
     payee_id_number: '身分證字號',
     withholding_tax: '代扣所得稅',
     nhi_premium: '健保補充保費',
@@ -95,8 +98,8 @@ function buildRow(
       parts.push(w.message)
     } else if (w.field === 'vendor_name' && w.message.includes('不一致')) {
       parts.push(w.message)
-    } else if (REFERRAL_FIELD_LABELS[w.field]) {
-      parts.push(`⚠ ${REFERRAL_FIELD_LABELS[w.field]}:${w.message}`)
+    } else if (NOTE_FIELD_LABELS[w.field]) {
+      parts.push(`⚠ ${NOTE_FIELD_LABELS[w.field]}:${w.message}`)
     }
   }
 
@@ -138,7 +141,8 @@ export function buildNewRows(
   parsed: ParsedUpload,
   results: OcrResult[],
   projectName: string,
-  checksByFolder: Record<string, RowChecks> = {},
+  checksByFolder: Record<string, RowChecks>,
+  buyer: Buyer | null,
 ): Row[] {
   const invoiceNoCounts = new Map<string, number>()
   for (const r of results) {
@@ -155,6 +159,7 @@ export function buildNewRows(
       r,
       invoiceNoCounts,
       checksByFolder[r.vendor.folderName] ?? emptyChecks,
+      buyer,
     ),
   )
 }
@@ -189,9 +194,10 @@ export function exportToExcel(
   parsed: ParsedUpload,
   results: OcrResult[],
   projectName: string,
-  checksByFolder: Record<string, RowChecks> = {},
+  checksByFolder: Record<string, RowChecks>,
+  buyer: Buyer | null,
 ): void {
-  const rows = buildNewRows(parsed, results, projectName, checksByFolder)
+  const rows = buildNewRows(parsed, results, projectName, checksByFolder, buyer)
 
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, makeSheet(rows), SUMMARY_SHEET)
@@ -238,12 +244,13 @@ export async function analyzeMerge(
   parsed: ParsedUpload,
   results: OcrResult[],
   projectName: string,
-  checksByFolder: Record<string, RowChecks> = {},
+  checksByFolder: Record<string, RowChecks>,
+  buyer: Buyer | null,
 ): Promise<{ plan: MergePlan; workbook: XLSX.WorkBook }> {
   const buf = await file.arrayBuffer()
   const wb = XLSX.read(buf, { type: 'array' })
 
-  const newRows = buildNewRows(parsed, results, projectName, checksByFolder)
+  const newRows = buildNewRows(parsed, results, projectName, checksByFolder, buyer)
   const monthSheetName = sanitizeSheetName(periodLabel(parsed.period))
 
   const summaryWs = wb.Sheets[SUMMARY_SHEET]

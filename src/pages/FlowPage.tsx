@@ -30,6 +30,7 @@ import { PROVIDERS, type ProviderId } from '../lib/providers'
 import type { OcrResult } from '../lib/runOcr'
 import type { ProviderConfig, Settings } from '../lib/settings'
 import type { ParsedUpload } from '../lib/upload'
+import { buyerOf } from '../lib/validation'
 
 type Props = {
   flow: BillingFlow
@@ -48,6 +49,7 @@ export default function FlowPage({ flow, settings, onUpdateProvider }: Props) {
   const projectName = activeProject?.name || settings.projectName
   const sheetId = activeProject ? parseSpreadsheetId(activeProject.sheetId) : ''
   const period = periodOf(flow.period.year, flow.period.month)
+  const buyer = buyerOf(activeProject)
 
   // 開始辨識前的必要條件;缺什麼就明講,不要讓按鈕默默不能按
   const target = effectiveOcr(settings, ocrConfig)
@@ -82,7 +84,7 @@ export default function FlowPage({ flow, settings, onUpdateProvider }: Props) {
 
   const exportExcel = () => {
     const { parsed, results } = snapshot()
-    exportToExcel(parsed, results, projectName, flow.checks)
+    exportToExcel(parsed, results, projectName, flow.checks, buyer)
     setNotice(`已下載這批 ${results.length} 筆的 Excel(尚未寫入 Google Sheet)`)
   }
 
@@ -90,7 +92,14 @@ export default function FlowPage({ flow, settings, onUpdateProvider }: Props) {
     setNotice(null)
     try {
       const { parsed, results } = snapshot()
-      const { plan, workbook } = await analyzeMerge(file, parsed, results, projectName, flow.checks)
+      const { plan, workbook } = await analyzeMerge(
+        file,
+        parsed,
+        results,
+        projectName,
+        flow.checks,
+        buyer,
+      )
       if (!plan.monthSheetExists && plan.duplicates.length === 0) {
         const r = executeMerge(
           workbook,
@@ -184,6 +193,7 @@ export default function FlowPage({ flow, settings, onUpdateProvider }: Props) {
       {flow.stage === 'review' && (
         <ReviewStage
           projectName={projectName}
+          buyer={buyer}
           monthName={flow.monthName}
           entries={flow.entries}
           unassigned={flow.unassigned}

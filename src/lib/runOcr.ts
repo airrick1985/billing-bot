@@ -22,6 +22,13 @@ const KIND_HINT: Record<FileKind, string> = {
 const AMOUNT_RULE =
   '金額比對規則(優先於其他說明):報價單/請款單常同時列出原價與優惠價(例:報價金額 120,000、優惠金額 80,000,發票開 80,000),請以發票金額去對照 —— 報價單上只要有任何一個金額(優惠價、折扣後、議價後、實收)與發票含稅金額相符,quoted_amount 就填那個金額,這不是金額不符,notes 不要提;報價為未稅、加 5% 營業稅後與發票相符時,quoted_amount 填含稅後金額,也不算不符。只有報價單上沒有任何金額對得上發票時,才在 notes 註明金額不符'
 
+/**
+ * 買受人的抄錄規則,同樣每次都帶。刻意不把建案設定的正確抬頭/統編告訴模型,
+ * 免得它照著答案填;對不對由 validation.ts 的 checkBuyer 比對。
+ */
+const BUYER_RULE =
+  '買受人規則(優先於其他說明):buyer_name 與 buyer_tax_id 只能照抄統一發票上「買受人/買方」欄實際看到的字,不要補字、改字或推測,不要取自報價單/請款單,也不要和賣方(發票專用章)的統編搞混;沒有印或看不清楚就留空字串。買受人對不對由系統檢查,notes 不要提買受人'
+
 /** OCR 沒抓到的欄位,以總表歷史廠商資訊回填 */
 function applyKnownInfo(invoice: Invoice, vendor: VendorGroup): Invoice {
   if (!vendor.known) return invoice
@@ -74,7 +81,7 @@ export async function runOcrForVendor(
     knownCategories.length > 0
       ? `。現有請款項目分類:${knownCategories.join('、')} —— billing_category 請優先從中挑選最相符的一項並原字照抄,都不相符才自行命名新分類`
       : ''
-  const hint = `這是廠商「${displayName}」的同一筆請款資料(共 ${vendor.files.length} 份檔案)。${hintDetail}${categoryHint}。${AMOUNT_RULE}`
+  const hint = `這是廠商「${displayName}」的同一筆請款資料(共 ${vendor.files.length} 份檔案)。${hintDetail}${categoryHint}。${AMOUNT_RULE}。${BUYER_RULE}`
 
   try {
     let invoice: Invoice
