@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx'
 import { CHECK_MARK } from './google/projectSheet'
+import { sortRowsWithinMonths } from './rowOrder'
 import type { OcrResult } from './runOcr'
 import type { BillingPeriod, ParsedUpload } from './upload'
 import { validateInvoice, type Buyer } from './validation'
@@ -137,6 +138,7 @@ function sanitizeSheetName(name: string): string {
   return name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31)
 }
 
+/** 回傳的列與 results 一一對應(呼叫端會拿來配對),需要排序時由呼叫端處理 */
 export function buildNewRows(
   parsed: ParsedUpload,
   results: OcrResult[],
@@ -197,7 +199,9 @@ export function exportToExcel(
   checksByFolder: Record<string, RowChecks>,
   buyer: Buyer | null,
 ): void {
-  const rows = buildNewRows(parsed, results, projectName, checksByFolder, buyer)
+  const rows = sortRowsWithinMonths(
+    buildNewRows(parsed, results, projectName, checksByFolder, buyer),
+  )
 
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, makeSheet(rows), SUMMARY_SHEET)
@@ -337,7 +341,7 @@ export function executeMerge(
   }
 
   if (summaryWs) delete wb.Sheets[SUMMARY_SHEET]
-  const newSummarySheet = makeSheet(summaryRows)
+  const newSummarySheet = makeSheet(sortRowsWithinMonths(summaryRows))
   const sheetNames = wb.SheetNames
   const summaryIdx = sheetNames.indexOf(SUMMARY_SHEET)
   if (summaryIdx >= 0) {
@@ -353,13 +357,13 @@ export function executeMerge(
 
   if (!plan.monthSheetExists) {
     if (monthSheetName && monthSheetName !== SUMMARY_SHEET) {
-      XLSX.utils.book_append_sheet(wb, makeSheet(newRows), monthSheetName)
+      XLSX.utils.book_append_sheet(wb, makeSheet(sortRowsWithinMonths(newRows)), monthSheetName)
       monthAction = 'created'
       monthAdded = newRows.length
     }
   } else if (choices.monthAction === 'overwrite') {
     delete wb.Sheets[monthSheetName]
-    wb.Sheets[monthSheetName] = makeSheet(newRows)
+    wb.Sheets[monthSheetName] = makeSheet(sortRowsWithinMonths(newRows))
     monthAction = 'overwritten'
     monthAdded = newRows.length
   } else {
@@ -386,7 +390,7 @@ export function executeMerge(
       }
     }
     delete wb.Sheets[monthSheetName]
-    wb.Sheets[monthSheetName] = makeSheet(existing)
+    wb.Sheets[monthSheetName] = makeSheet(sortRowsWithinMonths(existing))
     monthAction = 'merged'
   }
 

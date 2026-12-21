@@ -12,6 +12,7 @@ import {
   CATEGORY_OPTIONS,
   exportPeriodReport,
   rocPeriodLabel,
+  toReportRow,
   type PeriodReportRow,
 } from '../lib/exportPeriodReport'
 import type { BillingPeriod } from '../lib/upload'
@@ -119,10 +120,8 @@ export default function PeriodReportDialog({
       const out: PeriodReportRow[] = rows.map((r) => {
         const e = extras[rowKey(r)]
         return {
+          ...toReportRow(r),
           category: e?.category ?? '',
-          content: r.billingContent,
-          amount: r.amount,
-          vendor: r.vendorName,
           attachment: !!e?.attachment,
           contract: !!e?.contract,
           returnMail: !!e?.returnMail,
@@ -152,7 +151,7 @@ export default function PeriodReportDialog({
               {projectName} · {rocPeriodLabel(period)} 請款表
             </h3>
             <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
-              試算表「{monthName}」目前的內容。在這裡的修改只影響這次下載的 Excel,不會改到試算表。
+              試算表「{monthName}」目前的內容,依廠商統編排列。在這裡的修改只影響這次下載的 Excel,不會改到試算表。
             </p>
           </div>
           <button
@@ -203,14 +202,15 @@ export default function PeriodReportDialog({
               </div>
 
               <div className="ui-frame mt-2.5 min-h-0 flex-1 overflow-auto bg-white">
-                <table className="w-full min-w-[720px] border-collapse text-[13px]">
+                <table className="w-full min-w-[860px] border-collapse text-[13px]">
                   <thead className="sticky top-0 z-10 bg-[#f7f7f8] text-left text-[12px] text-[var(--ui-ink-2)]">
                     <tr className="border-b border-[var(--ui-sep)]">
                       <th className="w-10 px-2.5 py-2 text-center font-medium">#</th>
                       <th className="w-32 px-2.5 py-2 font-medium">請款項目</th>
                       <th className="px-2.5 py-2 font-medium">請款內容</th>
-                      <th className="w-28 px-2.5 py-2 text-right font-medium">金額</th>
-                      <th className="w-44 px-2.5 py-2 font-medium">廠商</th>
+                      <th className="w-28 px-2.5 py-2 font-medium">發票號碼</th>
+                      <th className="w-24 px-2.5 py-2 text-right font-medium">金額</th>
+                      <th className="w-60 px-2.5 py-2 font-medium">廠商・統編・聯絡人・電話</th>
                       <th className="w-12 px-1 py-2 text-center font-medium">附件</th>
                       <th className="w-14 px-1 py-2 text-center font-medium">合約書</th>
                       <th className="w-12 px-1 py-2 text-center font-medium">回郵</th>
@@ -235,10 +235,16 @@ export default function PeriodReportDialog({
                             />
                           </td>
                           <td className="px-2.5 py-2">{r.billingContent}</td>
+                          <td className="px-2.5 py-2 tabular-nums">{r.invoiceNo}</td>
                           <td className="px-2.5 py-2 text-right font-semibold tabular-nums">
                             {r.amount.toLocaleString()}
                           </td>
-                          <td className="px-2.5 py-2">{r.vendorName}</td>
+                          <td className="px-2.5 py-2">
+                            {r.vendorName}
+                            <span className="block text-[12px] text-[var(--ui-ink-2)] tabular-nums">
+                              {[r.taxId, r.contact, r.phone].filter(Boolean).join('・')}
+                            </span>
+                          </td>
                           <td className="px-1 py-2 text-center">
                             <Check
                               label={`第 ${i + 1} 筆附件`}
@@ -264,7 +270,7 @@ export default function PeriodReportDialog({
                       )
                     })}
                     <tr className="bg-[#f7f7f8]">
-                      <td colSpan={3} className="px-2.5 py-2.5 text-right font-semibold">
+                      <td colSpan={4} className="px-2.5 py-2.5 text-right font-semibold">
                         總計
                       </td>
                       <td className="px-2.5 py-2.5 text-right text-[15px] font-semibold tabular-nums">

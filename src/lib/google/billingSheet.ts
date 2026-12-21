@@ -2,7 +2,7 @@
  * 建案試算表的請款資料讀寫:
  * - 廠商目錄:從總表彙整歷史請款廠商(名稱/統編/聯絡人/電話)
  * - 跨月發票號查重
- * - 寫入:append 到總表,月份分頁不存在時自動建立
+ * - 寫入:append 到總表,月份分頁不存在時自動建立;寫完後同月份依廠商統編排好
  */
 import {
   appendValues,
@@ -13,6 +13,7 @@ import {
   type CellValue,
 } from './sheets'
 import { parseCheck, SHEET_HEADERS, SUMMARY_TAB } from './projectSheet'
+import { compareRows, planRowMoves } from '../rowOrder'
 
 export type VendorInfo = {
   name: string
@@ -52,6 +53,9 @@ export type BillingRow = {
   invoiceNo: string
   amount: number
   vendorName: string
+  taxId: string
+  contact: string
+  phone: string
   billingContent: string
   notes: string
   category: string
@@ -68,6 +72,9 @@ function toRow(r: CellValue[]): BillingRow {
     invoiceNo: str(r[3]),
     amount: Number.isFinite(amount) ? amount : 0,
     vendorName: str(r[5]),
+    taxId: str(r[6]),
+    contact: str(r[7]),
+    phone: str(r[8]),
     billingContent: str(r[9]),
     notes: str(r[10]),
     // 舊資料只有 11 欄,以下四欄讀不到就是空/未勾
@@ -79,7 +86,7 @@ function toRow(r: CellValue[]): BillingRow {
 }
 
 /**
- * 讀取某月份已寫入的請款資料(「下載本期請款總表」的預覽來源)。
+ * 讀取某月份已寫入的請款資料(「下載本期請款總表」的預覽來源),依廠商統編排序。
  * 優先讀月份分頁;分頁不存在時(例如早期資料只寫進總表)退回總表依「請款月份」篩選。
  */
 export async function readMonthBillingRows(
@@ -89,10 +96,13 @@ export async function readMonthBillingRows(
   const meta = await getSpreadsheetMeta(sheetId)
   if (meta.sheets.some((s) => s.title === monthName)) {
     const rows = await getValues(sheetId, `${monthName}!A2:O`)
-    return rows.filter((r) => str(r[5])).map(toRow)
+    return rows.filter((r) => str(r[5])).sort(compareRows).map(toRow)
   }
   const rows = await getValues(sheetId, `${SUMMARY_TAB}!A2:O`)
-  return rows.filter((r) => str(r[0]) === monthName && str(r[5])).map(toRow)
+  return rows
+    .filter((r) => str(r[0]) === monthName && str(r[5]))
+    .sort(compareRows)
+    .map(toRow)
 }
 
 /**
@@ -154,6 +164,44 @@ export async function appendAuditLog(
 export type AppendResult = {
   added: number
   monthSheetCreated: boolean
+  /** 寫入後有沒有排序成功;false 時資料仍已寫入,只是順序沒整理 */
+  sorted: boolean
+}
+
+/**
+ * 把總表與月份分頁裡這些月份的列依廠商統編排好。
+ * 用搬移整列而不是讀出來重寫:使用者加的格式、註解與右側自訂欄位會跟著那一列走。
+ * 資料這時已經寫入,排序失敗不可拋錯 —— 使用者會以為沒寫成功而重複送出。
+ */
+async function sortMonths(sheetId: string, months: string[]): Promise<boolean> {
+  try {
+    const wanted = new Set(months)
+    const meta = await getSpreadsheetMeta(sheetId)
+    const tabs = meta.sheets.filter((s) => s.title === SUMMARY_TAB || wanted.has(s.title))
+    const requests = await Promise.all(
+      tabs.map(async (tab) => {
+        const rows = await getValues(sheetId, `${tab.title}!A2:O`)
+        // rows[0] 是試算表第 2 列,換成從 0 起算的列索引要加 1
+        return planRowMoves(rows, wanted).map(({ from, to }) => ({
+          moveDimension: {
+            source: {
+              sheetId: tab.sheetId,
+              dimension: 'ROWS',
+              startIndex: from + 1,
+              endIndex: from + 2,
+            },
+            // API 的目的地以「搬走之前」的位置計算,放到第 to 列之後就是 to + 1
+            destinationIndex: to + 2,
+          },
+        }))
+      }),
+    )
+    const all = requests.flat()
+    if (all.length > 0) await batchUpdate(sheetId, all)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** 月份分頁不存在時建立(含表頭);回傳是否新建 */
@@ -185,7 +233,7 @@ export async function appendBillingRows(
   monthName: string,
   rows: CellValue[][],
 ): Promise<AppendResult> {
-  if (rows.length === 0) return { added: 0, monthSheetCreated: false }
+  if (rows.length === 0) return { added: 0, monthSheetCreated: false, sorted: true }
 
   await ensureHeaders(sheetId, SUMMARY_TAB)
   await appendValues(sheetId, `${SUMMARY_TAB}!A1`, rows)
@@ -197,7 +245,8 @@ export async function appendBillingRows(
     await appendValues(sheetId, `${monthName}!A1`, rows)
   }
 
-  return { added: rows.length, monthSheetCreated }
+  const sorted = await sortMonths(sheetId, [monthName])
+  return { added: rows.length, monthSheetCreated, sorted }
 }
 
 /** 匯入舊資料:總表 append + 依月份分組寫入各月份分頁 */
@@ -222,5 +271,6 @@ export async function importRows(
     await appendValues(sheetId, `${month}!A1`, bucket)
   }
 
+  await sortMonths(sheetId, [...byMonth.keys()])
   return { added: rows.length, monthsTouched: [...byMonth.keys()] }
 }

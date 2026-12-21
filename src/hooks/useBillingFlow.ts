@@ -13,7 +13,7 @@ import {
   emptyChecks,
   type RowChecks,
 } from '../lib/exportExcel'
-import { exportPeriodReport, type PeriodReportRow } from '../lib/exportPeriodReport'
+import { exportPeriodReport, toReportRow } from '../lib/exportPeriodReport'
 import type { GoogleUser } from '../lib/google/auth'
 import {
   appendAuditLog,
@@ -29,6 +29,7 @@ import type { OcrConfig, Project } from '../lib/google/masterSheet'
 import { movePhoto, planGrouping, type MoveTarget } from '../lib/grouping'
 import type { Invoice } from '../lib/ocrSchema'
 import { archiveVendorPhotos } from '../lib/photoArchive'
+import { compareRows } from '../lib/rowOrder'
 import { createLimiter, isTransientError, RETRY_DELAYS, sleep, withRetry } from '../lib/retry'
 import { runOcrForVendor, type OcrResult } from '../lib/runOcr'
 import type { Settings } from '../lib/settings'
@@ -70,6 +71,8 @@ export type DoneInfo = {
   totalAmount: number
   skippedDuplicates: number
   monthSheetCreated: boolean
+  /** 試算表有沒有依廠商統編排好(沒有也不影響已寫入的資料) */
+  sorted: boolean
   archive: ArchiveState
 }
 
@@ -698,6 +701,9 @@ export function useBillingFlow(deps: FlowDeps) {
         return
       }
 
+      // 先排好再寫,就算後面整理試算表失敗,這一批至少是照統編排的
+      pairs = [...pairs].sort((a, b) => compareRows(a.row, b.row))
+
       setWriting('sheet')
       const res = await appendBillingRows(
         project.sheetId,
@@ -710,6 +716,7 @@ export function useBillingFlow(deps: FlowDeps) {
         `總表 +${res.added} 列`,
         `${month}${res.monthSheetCreated ? '(新建分頁)' : ''} +${res.added} 列`,
         dupPairs.length > 0 ? `跳過重複 ${dupPairs.length} 筆` : '',
+        res.sorted ? '' : '排序未完成',
       ].filter(Boolean)
 
       setDone({
@@ -719,6 +726,7 @@ export function useBillingFlow(deps: FlowDeps) {
         totalAmount: items.reduce((sum, r) => sum + r.invoice.amount_with_tax, 0),
         skippedDuplicates: dupPairs.length,
         monthSheetCreated: res.monthSheetCreated,
+        sorted: res.sorted,
         archive: { status: 'running', done: 0, total: items.length, uploaded: 0, errors: [] },
       })
       setReport({ status: 'idle' })
@@ -747,17 +755,8 @@ export function useBillingFlow(deps: FlowDeps) {
         setReport({ status: 'error', message: `「${month}」目前沒有已寫入的請款資料` })
         return
       }
-      const out: PeriodReportRow[] = rows.map((r) => ({
-        category: r.category,
-        content: r.billingContent,
-        amount: r.amount,
-        vendor: r.vendorName,
-        attachment: r.attachment,
-        contract: r.contract,
-        returnMail: r.returnMail,
-      }))
       await exportPeriodReport(
-        out,
+        rows.map(toReportRow),
         activeProject.name || settings.projectName,
         periodOf(period.year, period.month),
       )

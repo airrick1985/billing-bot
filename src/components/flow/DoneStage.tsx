@@ -91,6 +91,12 @@ export default function DoneStage({
         )}
       </div>
 
+      {!done.sorted && (
+        <p className="ui-note ui-note-amber px-4 py-3 text-[13px]">
+          資料已經寫入,只是試算表這次沒有依廠商統編排好,下次寫入時會再整理。下載的請款表不受影響。
+        </p>
+      )}
+
       {/* ---- 照片歸檔進度(背景) ---- */}
       <div className="ui-card-sm flex items-center gap-3 px-4 py-3">
         {archive.status === 'running' ? (
