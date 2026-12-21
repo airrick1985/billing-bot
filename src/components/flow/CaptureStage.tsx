@@ -356,17 +356,29 @@ export default function CaptureStage({
         </div>
       )}
 
-      <p className="text-center text-[13px] text-[var(--ui-ink-2)]">
-        這個月的單據之前都寫入過了?
+      {/* 不用再拍照的捷徑:用綠色和主流程的藍色「開始辨識」區分 */}
+      <div className="ui-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--ui-green-soft)] text-[var(--ui-green-strong)]">
+            <Icon name="table" size={22} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold">這個月的單據之前都寫入過了?</p>
+            <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
+              不用再拍,直接下載 {period.year} 年 {period.month} 月的請款表
+            </p>
+          </div>
+        </div>
         <button
           type="button"
           onClick={onOpenReport}
           disabled={!activeProject?.sheetId}
-          className="ui-link ml-1 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+          className="ui-btn ui-btn-green ui-btn-lg w-full shrink-0 sm:w-auto"
         >
-          直接下載本期請款表
+          <Icon name="download" size={18} />
+          下載本期請款表
         </button>
-      </p>
+      </div>
 
       <ActionBar
         info={
