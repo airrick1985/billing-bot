@@ -1,16 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useModelCatalog } from '../hooks/useModelCatalog'
 import { effectiveOcr } from '../lib/effectiveOcr'
 import type { OcrConfig } from '../lib/google/masterSheet'
-import {
-  PROVIDER_IDS,
-  PROVIDERS,
-  fetchModels,
-  isCacheFresh,
-  loadCachedModels,
-  saveCachedModels,
-  type ProviderId,
-} from '../lib/providers'
+import { isListed, type ProviderCatalog } from '../lib/modelCatalog'
+import { PROVIDER_IDS, PROVIDERS, type ProviderId } from '../lib/providers'
 import { DEFAULT_SPEC_PROMPT, type Settings } from '../lib/settings'
+import Icon from './Icon'
+
+/** 先列出最新的幾個,其餘收在「顯示全部」 */
+const NEWEST_COUNT = 8
 
 /** 全域 OCR 設定(AI Provider / 模型 / SPEC Prompt),僅管理者可編輯,存系統主檔 */
 export default function GlobalOcrCard({
@@ -26,6 +24,7 @@ export default function GlobalOcrCard({
   const [provider, setProvider] = useState<ProviderId>(init.provider)
   const [model, setModel] = useState(init.model)
   const [specPrompt, setSpecPrompt] = useState(init.specPrompt)
+  const { catalog, loading, refresh } = useModelCatalog(settings)
   const [saving, setSaving] = useState(false)
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
@@ -36,7 +35,15 @@ export default function GlobalOcrCard({
 
   const switchProvider = (id: ProviderId) => {
     setProvider(id)
-    setModel(PROVIDERS[id].defaultModel)
+    if (id === ocrConfig?.provider && ocrConfig.model) {
+      setModel(ocrConfig.model)
+      return
+    }
+    // 內建的預設型號可能已經下架:清單裡沒有就改用最新的
+    const { defaultModel } = PROVIDERS[id]
+    const { models } = catalog[id]
+    const newest = models.find((m) => m.usable)?.id
+    setModel(newest && !isListed(models, defaultModel) ? newest : defaultModel)
   }
 
   const save = async () => {
@@ -78,6 +85,9 @@ export default function GlobalOcrCard({
             }`}
           >
             {PROVIDERS[id].short}
+            {catalog[id].configured === false && (
+              <span className="text-[11px] font-normal opacity-70">未設 Key</span>
+            )}
           </button>
         ))}
       </div>
@@ -86,7 +96,9 @@ export default function GlobalOcrCard({
         <ModelField
           key={provider}
           providerId={provider}
-          apiKey={settings.providers[provider].apiKey}
+          catalog={catalog[provider]}
+          loading={loading}
+          onRefresh={refresh}
           value={model}
           onChange={setModel}
         />
@@ -150,60 +162,63 @@ export default function GlobalOcrCard({
 
 function ModelField({
   providerId,
-  apiKey,
+  catalog,
+  loading,
+  onRefresh,
   value,
   onChange,
 }: {
   providerId: ProviderId
-  apiKey: string
+  catalog: ProviderCatalog
+  loading: boolean
+  onRefresh: () => void
   value: string
   onChange: (v: string) => void
 }) {
+  const [showAll, setShowAll] = useState(false)
   const meta = PROVIDERS[providerId]
-  const [cache, setCache] = useState(() => loadCachedModels(providerId))
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const mergedModels = useMemo(() => {
-    const set = new Set<string>()
-    meta.defaultModels.forEach((m) => set.add(m.value))
-    cache.models.forEach((m) => set.add(m))
-    if (value) set.add(value)
-    return Array.from(set).sort()
-  }, [meta, cache.models, value])
-
-  const loadLatest = async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const models = await fetchModels(providerId, apiKey)
-      saveCachedModels(providerId, models)
-      setCache({ models, fetchedAt: Date.now() })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '載入失敗')
-    } finally {
-      setLoading(false)
-    }
-  }
+  const usable = catalog.models.filter((m) => m.usable).map((m) => m.id)
+  const hasList = usable.length > 0
+  // 抓不到清單時退回內建的常用型號,至少有得選
+  const options = hasList ? usable : meta.defaultModels.map((m) => m.value)
+  const shown = showAll ? options : options.slice(0, NEWEST_COUNT)
+  const delisted =
+    !loading &&
+    !catalog.error &&
+    catalog.models.length > 0 &&
+    value.trim() !== '' &&
+    !isListed(catalog.models, value)
 
   const datalistId = `models-${providerId}`
-  const fresh = isCacheFresh(cache.fetchedAt)
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <label htmlFor={`model-${providerId}`} className="text-sm font-medium">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={`model-${providerId}`} className="shrink-0 text-sm font-medium">
           模型
         </label>
-        <button
-          type="button"
-          onClick={loadLatest}
-          disabled={loading || !apiKey.trim()}
-          title={!apiKey.trim() ? '需要個人 API Key 才能抓模型清單(也可直接輸入模型 ID)' : undefined}
-          className="ui-link text-xs disabled:cursor-not-allowed disabled:text-[var(--ui-ink-3)] disabled:no-underline disabled:hover:bg-transparent"
-        >
-          {loading ? '載入中…' : '載入最新'}
-        </button>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="truncate text-xs text-[var(--ui-ink-2)]" aria-live="polite">
+            {loading
+              ? '正在抓取各家最新模型…'
+              : catalog.fetchedAt
+                ? `${formatTime(catalog.fetchedAt)} 更新`
+                : ''}
+          </span>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="ui-btn px-2.5 py-1 text-xs"
+          >
+            {loading ? (
+              <span className="ui-spinner" style={{ width: 12, height: 12, borderWidth: 2 }} />
+            ) : (
+              <Icon name="refresh" size={13} />
+            )}
+            重新抓取
+          </button>
+        </div>
       </div>
 
       <input
@@ -213,75 +228,72 @@ function ModelField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="ui-input mt-2 block w-full px-3 py-2 font-mono text-sm"
-        placeholder={meta.defaultModel}
+        placeholder="輸入模型 ID,或從下面挑選"
       />
       <datalist id={datalistId}>
-        {mergedModels.map((m) => (
+        {options.map((m) => (
           <option key={m} value={m} />
         ))}
       </datalist>
 
-      <div className="mt-3">
-        <div className="text-xs font-medium text-[var(--ui-ink-2)]">推薦預設</div>
-        <div className="mt-1.5 flex flex-wrap gap-2">
-          {meta.defaultModels.map((m) => {
-            const selected = m.value === value
-            return (
-              <button
-                key={m.value}
-                type="button"
-                onClick={() => onChange(m.value)}
-                className={`ui-frame px-2.5 py-1 text-xs font-medium transition ${
-                  selected
-                    ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-strong)]'
-                    : 'bg-white hover:bg-[var(--ui-fill-2)]'
-                }`}
-                title={m.hint}
-              >
-                {m.value}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {cache.models.length > 0 && (
-        <details className="ui-frame mt-3 bg-[var(--ui-fill-2)]">
-          <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium">
-            已載入 <b>{cache.models.length}</b> 個模型
-            <span className="ml-2 font-medium text-[var(--ui-ink-2)]">
-              ({fresh ? '24 小時內' : '已過期,建議重新載入'})
-            </span>
-          </summary>
-          <div className="max-h-56 overflow-y-auto border-t border-[var(--ui-sep)] bg-white px-3 py-2">
-            <div className="flex flex-wrap gap-1">
-              {cache.models.map((m) => {
-                const selected = m === value
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => onChange(m)}
-                    className={`ui-frame px-2 py-0.5 font-mono text-[11px] transition ${
-                      selected
-                        ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-strong)]'
-                        : 'bg-white hover:bg-[var(--ui-fill-2)]'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        </details>
-      )}
-
-      {error && (
-        <p className="ui-note ui-note-red mt-2 px-2.5 py-1.5 text-xs">
-          {error}
+      {delisted && (
+        <p className="ui-note ui-note-amber mt-2 px-3 py-2 text-[13px]">
+          {meta.displayName} 目前的清單裡沒有「{value.trim()}」,可能已下架或打錯字,建議從下面改選。
         </p>
       )}
+      {!loading && catalog.error && (
+        <p className="ui-note ui-note-amber mt-2 break-words px-3 py-2 text-[13px]">
+          {catalog.configured === false
+            ? `${catalog.error},選 ${meta.short} 會無法辨識。`
+            : `抓不到最新清單:${catalog.error}`}
+        </p>
+      )}
+
+      <div className="mt-3">
+        <div className="text-xs font-medium text-[var(--ui-ink-2)]">
+          {hasList
+            ? '最新模型(新的在前,已濾掉語音、繪圖等用不到的)'
+            : loading
+              ? '常用模型(最新清單抓取中)'
+              : '常用模型'}
+        </div>
+        <div className={`mt-1.5 flex flex-wrap gap-2 ${showAll ? 'max-h-72 overflow-y-auto' : ''}`}>
+          {shown.map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={m === value}
+              onClick={() => onChange(m)}
+              className={`ui-frame cursor-pointer px-2.5 py-1 text-xs font-medium transition ${
+                m === value
+                  ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)] text-[var(--ui-accent-strong)]'
+                  : 'bg-white hover:bg-[var(--ui-fill-2)]'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        {options.length > NEWEST_COUNT && (
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            className="ui-link mt-2 cursor-pointer text-xs"
+          >
+            {showAll ? '只看最新的' : `顯示全部 ${options.length} 個`}
+          </button>
+        )}
+      </div>
     </div>
   )
+}
+
+function formatTime(ms: number): string {
+  return new Date(ms).toLocaleString('zh-TW', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
 }

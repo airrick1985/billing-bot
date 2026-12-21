@@ -13,9 +13,10 @@
  *   ★ 改欄位時兩邊都要改 ★ 前端(個人 Key 直連)仍以 ocrSchema.ts 的 zod
  *   定義為準,且會在 ocrProxy.ts 用它重新驗證本函式的回傳,欄位不同步會被擋下。
  *
- * 兩種工作(body.task):
+ * 三種工作(body.task):
  *   extract(預設):一筆請款的所有照片 → 請款欄位,回傳 { invoice }
  *   classify:單張照片 → 單據種類與配對用的關鍵資訊,回傳 { meta }
+ *   models:各家目前可用的模型清單(管理後台選模型用),回傳 { providers }
  *
  * Vercel 環境變數:
  *   GOOGLE_CLIENT_ID(或沿用 VITE_GOOGLE_CLIENT_ID)
@@ -420,6 +421,84 @@ function runProvider(body: ProxyBody): Promise<unknown> {
   }
 }
 
+/* ---------- 模型清單 ---------- */
+
+const KEY_NAMES: Record<ProviderId, string> = {
+  google: 'GEMINI_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  anthropic: 'ANTHROPIC_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+}
+
+/** 一家太慢不該拖住整份清單 */
+const LIST_TIMEOUT_MS = 15_000
+
+type RawModel = { id: string; created: number }
+type ProviderListing = { configured: boolean; models?: RawModel[]; error?: string }
+
+/**
+ * 只回傳 id 與發布時間,篩選與排序由前端處理。
+ * ★ 與 src/lib/modelCatalog.ts 的 fetchDirect 是同一份邏輯的兩個副本 ★
+ */
+async function fetchModelList(id: ProviderId, apiKey: string): Promise<RawModel[] | undefined> {
+  const signal = AbortSignal.timeout(LIST_TIMEOUT_MS)
+  if (id === 'google') {
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+      { headers: { 'x-goog-api-key': apiKey }, signal },
+    )
+    if (!res.ok) await readError(res, 'Gemini')
+    const data = (await res.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>
+    }
+    return (data.models ?? [])
+      .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+      .map((m) => ({ id: (m.name ?? '').replace(/^models\//, ''), created: 0 }))
+  }
+  if (id === 'openai') {
+    const res = await fetch('https://api.openai.com/v1/models', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal,
+    })
+    if (!res.ok) await readError(res, 'OpenAI')
+    const data = (await res.json()) as { data?: Array<{ id: string; created?: number }> }
+    return (data.data ?? []).map((m) => ({ id: m.id, created: m.created ?? 0 }))
+  }
+  if (id === 'anthropic') {
+    const res = await fetch('https://api.anthropic.com/v1/models?limit=1000', {
+      headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      signal,
+    })
+    if (!res.ok) await readError(res, 'Claude')
+    const data = (await res.json()) as { data?: Array<{ id: string; created_at?: string }> }
+    return (data.data ?? []).map((m) => ({
+      id: m.id,
+      created: Math.floor((Date.parse(m.created_at ?? '') || 0) / 1000),
+    }))
+  }
+  // OpenRouter 的清單是公開的,由前端直接抓;這裡只回報 Key 有沒有設定
+  return undefined
+}
+
+async function listModels(): Promise<Record<ProviderId, ProviderListing>> {
+  const list = async (id: ProviderId): Promise<ProviderListing> => {
+    const apiKey = env(KEY_NAMES[id])
+    if (!apiKey) return { configured: false, error: `伺服器未設定 ${KEY_NAMES[id]}` }
+    try {
+      return { configured: true, models: await fetchModelList(id, apiKey) }
+    } catch (err) {
+      return { configured: true, error: err instanceof Error ? err.message : '抓取失敗' }
+    }
+  }
+  const [google, openai, anthropic, openrouter] = await Promise.all([
+    list('google'),
+    list('openai'),
+    list('anthropic'),
+    list('openrouter'),
+  ])
+  return { google, openai, anthropic, openrouter }
+}
+
 /* ---------- 驗證與入口 ---------- */
 
 async function verifyGoogleToken(authHeader: string | undefined): Promise<string> {
@@ -473,6 +552,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     await verifyGoogleToken(authHeader)
   } catch (err) {
     res.status(401).json({ error: err instanceof Error ? err.message : '未授權' })
+    return
+  }
+
+  if ((req.body as { task?: string } | undefined)?.task === 'models') {
+    res.status(200).json({ providers: await listModels() })
     return
   }
 

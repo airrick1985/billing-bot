@@ -2,11 +2,13 @@
  * OCR Proxy 前端:部署時設 VITE_OCR_PROXY_URL(例如 /api/ocr),
  * AI 呼叫改走後端,API Key 由伺服器環境變數保管,前端不再需要輸入。
  *
- * 後端同一支函式處理兩種工作(task):
+ * 後端同一支函式處理三種工作(task):
  * - extract:一筆請款的所有照片 → 請款欄位(invoiceSchema)
  * - classify:單張照片 → 單據種類與配對用的關鍵資訊(photoMetaSchema)
+ * - models:用伺服器的 API Key 抓各家目前可用的模型(管理後台用)
  */
 import { getAccessToken } from './google/auth'
+import type { ProviderListing } from './modelCatalog'
 import { invoiceSchema, photoMetaSchema, type Invoice, type RawPhotoMeta } from './ocrSchema'
 import type { ProviderId } from './providers'
 
@@ -33,11 +35,11 @@ export type ProxyRequest = {
   files: ProxyFile[]
 }
 
-type ProxyTask = 'extract' | 'classify'
+type ProxyTask = 'extract' | 'classify' | 'models'
 
 async function callProxy(
   task: ProxyTask,
-  params: ProxyRequest,
+  params: ProxyRequest | null,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   const token = await getAccessToken()
@@ -91,4 +93,11 @@ export async function classifyViaProxy(
     throw new Error('OCR Proxy 回傳的分類格式不符(後端可能尚未更新)')
   }
   return parsed.data
+}
+
+export async function fetchModelsViaProxy(
+  signal?: AbortSignal,
+): Promise<Record<ProviderId, ProviderListing>> {
+  const data = await callProxy('models', null, signal)
+  return data.providers as Record<ProviderId, ProviderListing>
 }
