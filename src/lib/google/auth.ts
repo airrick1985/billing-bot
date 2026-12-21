@@ -72,8 +72,9 @@ function loadGsi(): Promise<GsiOauth2> {
     script.async = true
     script.onload = () => {
       const oauth2 = window.google?.accounts?.oauth2
-      if (oauth2) resolve(oauth2)
-      else reject(new Error('Google 登入元件載入失敗'))
+      if (oauth2) return resolve(oauth2)
+      gsiPromise = null
+      reject(new Error('Google 登入元件載入失敗'))
     }
     script.onerror = () => {
       gsiPromise = null
@@ -84,12 +85,24 @@ function loadGsi(): Promise<GsiOauth2> {
   return gsiPromise
 }
 
+/** 登入元件是否已載入;未載入前不該讓使用者按登入(見 requestToken) */
+export function isGoogleSignInReady(): boolean {
+  return Boolean(window.google?.accounts?.oauth2)
+}
+
+/** 登入畫面出現時先載入元件,讓按下按鈕的當下就能直接開窗 */
+export async function preloadGoogleSignIn(): Promise<void> {
+  await loadGsi()
+}
+
 let tokenState: { token: string; expiresAt: number } | null = null
 
 async function requestToken(prompt: '' | 'consent'): Promise<string> {
   const clientId = getClientId()
   if (!clientId) throw new Error('尚未設定 Google Client ID')
-  const oauth2 = await loadGsi()
+  // 已載入時不可 await:瀏覽器只允許在使用者點擊後的短時間內開視窗,
+  // 若點擊後才下載元件,網路一慢彈出視窗就會被擋下。
+  const oauth2 = window.google?.accounts?.oauth2 ?? (await loadGsi())
   return new Promise((resolve, reject) => {
     const client = oauth2.initTokenClient({
       client_id: clientId,
@@ -107,17 +120,19 @@ async function requestToken(prompt: '' | 'consent'): Promise<string> {
         resolve(resp.access_token)
       },
       error_callback: (err) => {
-        reject(
-          new Error(
-            err.type === 'popup_closed'
-              ? '登入視窗被關閉,請重試'
-              : err.message || 'Google 登入失敗',
-          ),
-        )
+        reject(new Error(describePopupError(err)))
       },
     })
     client.requestAccessToken({ prompt })
   })
+}
+
+function describePopupError(err: { type?: string; message?: string }): string {
+  if (err.type === 'popup_closed') return '登入視窗被關閉,請重試'
+  if (err.type === 'popup_failed_to_open') {
+    return '瀏覽器擋下了 Google 登入視窗。請再按一次;若仍被擋,請在瀏覽器設定允許本網站的「彈出式視窗」後重試'
+  }
+  return err.message || 'Google 登入失敗'
 }
 
 /** 互動式登入(使用者按下按鈕時呼叫) */

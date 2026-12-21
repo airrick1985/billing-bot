@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
+import { isGoogleSignInReady, preloadGoogleSignIn } from '../lib/google/auth'
 import botPhoto from '../assets/bot-photo.png'
 
 /** 依登入狀態顯示對應閘門畫面;status === 'ready' 時不會用到這個元件 */
@@ -75,6 +76,28 @@ function ClientIdSetup() {
 
 function SignInPanel() {
   const { signIn } = useAuth()
+  const [gsi, setGsi] = useState<'loading' | 'ready' | 'failed'>(() =>
+    isGoogleSignInReady() ? 'ready' : 'loading',
+  )
+
+  const preload = useCallback(
+    () =>
+      preloadGoogleSignIn().then(
+        () => setGsi('ready'),
+        () => setGsi('failed'),
+      ),
+    [],
+  )
+
+  useEffect(() => {
+    void preload()
+  }, [preload])
+
+  const retryPreload = () => {
+    setGsi('loading')
+    void preload()
+  }
+
   return (
     <div>
       <h2 className="text-[17px] font-semibold">登入</h2>
@@ -83,12 +106,22 @@ function SignInPanel() {
       </p>
       <button
         type="button"
-        onClick={() => void signIn()}
+        disabled={gsi === 'loading'}
+        onClick={() => (gsi === 'failed' ? retryPreload() : void signIn())}
         className="ui-btn ui-btn-lg mt-4 w-full"
       >
         <GoogleIcon />
-        使用 Google 帳號登入
+        {gsi === 'loading'
+          ? 'Google 登入載入中…'
+          : gsi === 'failed'
+            ? '重新載入 Google 登入'
+            : '使用 Google 帳號登入'}
       </button>
+      {gsi === 'failed' && (
+        <p className="ui-note ui-note-red mt-3 px-3 py-2.5 text-[13px]">
+          無法載入 Google 登入元件,請檢查網路後重試
+        </p>
+      )}
       <ErrorNote />
     </div>
   )
